@@ -1,0 +1,95 @@
+name: ThermoBot research
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: thermobot-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install compiler
+        run: sudo apt-get update && sudo apt-get install -y gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf
+      - name: Host arithmetic tests
+        run: |
+          set -e
+          for src in firmware/thermobot/*_test.c; do
+            cc -std=c99 -Wall -Wextra -Werror -O2 "$src" -o /tmp/thermobot-test
+            /tmp/thermobot-test
+          done
+      - name: Build all firmware
+        run: bash firmware/thermobot/build.sh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thermobot-firmware
+          path: firmware/thermobot/out/
+          if-no-files-found: error
+  windows-experiment:
+    needs: firmware
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve pinned emulator
+        id: engine
+        shell: pwsh
+        run: |
+          $sha=(Get-Content ENGINE.lock -Raw).Trim()
+          if($sha -notmatch '^[0-9a-f]{40}$'){throw 'Invalid engine lock'}
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+        with:
+          repository: kuzminsp/VELOX-EMU
+          ref: ${{ steps.engine.outputs.sha }}
+          path: .engine
+          persist-credentials: false
+      - name: Build pinned emulator
+        working-directory: .engine
+        run: cargo build --locked --release -p remu-cli --target x86_64-pc-windows-msvc
+      - name: Compile virtual laboratory frontend
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $src=@('.engine/desktop/VeloxEmu.cs','.engine/desktop/LiveDebug.cs','.engine/desktop/RobotWorld.cs','.engine/desktop/Experiment.cs')
+          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /optimize+ /out:dist/VELOX-Experiment.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll $src /main:VeloxEmu.ExperimentProgram
+          if($LASTEXITCODE -ne 0){throw 'Experiment compilation failed'}
+          & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /out:dist/VELOX-EMU.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll $src /main:VeloxEmu.Program
+          if($LASTEXITCODE -ne 0){throw 'GUI compilation failed'}
+          Copy-Item .engine/target/x86_64-pc-windows-msvc/release/remu.exe dist/
+          Copy-Item VERSION,ENGINE.lock dist/
+      - uses: actions/download-artifact@v4
+        with:
+          name: thermobot-firmware
+          path: dist/thermobot
+      - name: Matched reliability controls
+        shell: pwsh
+        run: ./firmware/thermobot/compare-trust.ps1
+      - name: Matched planning controls
+        shell: pwsh
+        run: ./firmware/thermobot/compare-plan.ps1
+      - name: Package reproducibility evidence
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE,LICENSE-MIT,LICENSE-APACHE,THIRD_PARTY_LICENSES.md,README.md,README.ru.md,CITATION.cff dist/
+          git rev-parse HEAD | Set-Content -Encoding ascii dist/RESEARCH-COMMIT.txt
+          Get-ChildItem dist -Recurse -File | ForEach-Object {
+            $h=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$h  $($_.FullName.Substring((Resolve-Path dist).Path.Length+1))"
+          } | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VELOX-ThermoBot-windows-research
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30

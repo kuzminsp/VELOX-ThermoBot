@@ -1,0 +1,4 @@
+firmware/thermobot/out/
+dist/
+.engine/
+*.zip
