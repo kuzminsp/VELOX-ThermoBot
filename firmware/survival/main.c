@@ -6,7 +6,7 @@ typedef unsigned int u32;
 #define MODE 0
 #endif
 /* ABI: 64-byte report at 0x20000000, size-dependent neural state,
- * 4-byte energy sensor at 0x200003fc, external virtual sensor.
+ * Packed health (high 16) and energy (low 16) at 0x200003fc, external virtual sensor.
  * 0..65535 energy units, host updates before first instruction and between chunks.
  */
 struct report {
@@ -29,12 +29,12 @@ static u32 sample(u32 channel){
 }
 static int deficit(u32 t){return t<471?471-(int)t:t>511?(int)t-511:0;}
 static int risk(u32 d){return d<154?154-(int)d:0;}
-static int reward(u32 t,u32 d,u32 e,u32 olde){
+static int reward(u32 t,u32 d,u32 e,u32 olde,int dh){
     /* Life reward + comfort bonus - energy loss - proximity penalty.
      * No temperature-to-action rule; energy loss obtained from virtual sensor.
      * Terminal reward on zero energy if observed before host power cut. */
     int loss=(int)olde-(int)e;if(loss<0)loss=0;
-    return brain_clip(8+(deficit(t)==0?8:0)-loss/8-risk(d)/16-(e==0?128:0),-256,64);
+    return brain_clip(2+(deficit(t)==0?12:0)+brain_clip(dh/8,-96,24)-loss/8-risk(d)/16-(e==0?128:0),-256,64);
 }
 static u32 state_id(u32 t,int dt,u32 d){
     u32 zone=t<471?0:t>511?2:1;
@@ -85,19 +85,19 @@ void main(void){
 #endif
     MMIO(0x4002101c)|=1u;MMIO(0x40000000)=0;MMIO(0x40000028)=0;
     MMIO(0x4000002c)=65535;MMIO(0x40000014)=1;MMIO(0x40000000)=1;
-    u32 start=CNT,pt=0,pd=0,pe=0,pa=0,ps=0;
+    u32 start=CNT,pt=0,pd=0,pe=0,ph=0,pa=0,ps=0;
     for(;;){
-        u32 t=sample(0),d=sample(1),e=energy_sensor&65535u;
+        u32 t=sample(0),d=sample(1),packed=energy_sensor,e=packed&65535u,h=packed>>16;
         int dt=report.epochs?(int)t-(int)pt:0,dd=report.epochs?(int)d-(int)pd:0;
-        int de=report.epochs?(int)e-(int)pe:0;
+        /* Health replaces delta-energy as a neural input. */
         report.rng=brain_rng(report.rng);
         u32 rng=report.rng;
         u32 s=state_id(t,dt,d);
-        int r=report.epochs?reward(t,d,e,pe):0;
+        int r=report.epochs?reward(t,d,e,pe,(int)h-(int)ph):0;
 #if MODE == 2 || MODE == 3 || (MODE >= 5 && MODE <= 7)
         int x[8]={((int)t-512)/4,brain_clip(dt*4,-127,127),((int)d-512)/4,
             brain_clip(dd*2,-127,127),((int)e-32768)/256,
-            brain_clip(de/4,-127,127),(int)(pa&3u)*64-96,(int)(pa>>2)*64-96};
+            ((int)h-32768)/256,(int)(pa&3u)*64-96,(int)(pa>>2)*64-96};
         brain_encode(&brain,x,MODE!=2);
         int scores[16];brain_scores(&brain,scores);
         if(report.epochs){
@@ -141,7 +141,7 @@ void main(void){
             report.exploit++;
         }else report.explore++;
 #endif
-        report.action=a;pt=t;pd=d;pe=e;pa=a;ps=s;
+        report.action=a;pt=t;pd=d;pe=e;ph=h;pa=a;ps=s;
         u32 elapsed=(CNT-start)&65535u;
         if(elapsed>timing.max_compute)timing.max_compute=elapsed;
         /* Leave margin for instrumentation and function entry before PWM. */

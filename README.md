@@ -8,6 +8,12 @@
 
 ThermoBot is a VELOX Lab experiment exploring how simple forms of intelligent behaviour can emerge through learning. We chose an inexpensive CH32V003 microcontroller with 16 KiB of program memory and just 2 KiB of RAM. Rather than telling a robot exactly how to move, we want to see what it can learn for itself with such limited resources.
 
+## 0.11.0 — thermal survival
+
+Energy drain includes a fixed electronics load and measured motor duty. Body temperature starts at ambient and follows it with a 6 s time constant. Health starts at 100%, recovers by 1 percentage point/s within 1 °C of 24, and drops by 0.1, 0.5, 2 or 5 points/s at deviations up to 4, 8, 14 or above 14 °C respectively. Either depleted resource ends the trial. Body comfort and ambient comfort are separate. These are synthetic parameters.
+
+The packed virtual sensor at 0x200003fc has health in the upper 16 bits and energy in the lower 16. Health replaces energy change as input; changes in both resources affect reward. No movement policy is hardcoded for neural agents. Pair firmware and host from this revision. Every group of four worlds has two static then two moving fields, alternating low/full charge. A 120 s thermal cycle shifts the field by ±4 °C and modulates the spatial wave with a 60 s period. Compare controllers within each world. Hardware timing and sensor interfaces require a separate port.
+
 ## New: a finite lifetime and a tiny brain
 
 Version 0.10.0 introduces a battery that drains through movement and unfavourable temperatures, and an eight-unit recurrent network that learns on the guest MCU. We measure lifetime and time lived in comfort, alongside controls. [Survival experiment and technical details](docs/SURVIVAL.md). The first eight-world pilot passed CI; recurrent agent lived 81.00 s on average vs 61.95 s for feedforward. [Expanded capacity survey](docs/BRAIN-SURVEY.md) completed but exposed compute-window overruns. [Version 0.10.2 timing correction](docs/TIMING.md) reruns the comparison with motor-output auditing.
