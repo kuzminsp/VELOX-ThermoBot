@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 out="${1:-out}"
 mkdir -p "$out"
-modes=(passive spontaneous associative predictive control adaptive context-control context-global contextual td-control td-immediate td-delayed avoid-control avoid-thermal avoid-balanced life surprise paced-avoid-control paced-avoid-balanced paced-life paced-surprise paced-trace paced-body-control paced-body paced-trust-control paced-trust-fixed paced-trust paced-plan-control paced-plan)
+modes=(passive spontaneous associative predictive control adaptive context-control context-global contextual td-control td-immediate td-delayed avoid-control avoid-thermal avoid-balanced life surprise paced-avoid-control paced-avoid-balanced paced-life paced-surprise paced-trace paced-body-control paced-body paced-trust-control paced-trust-fixed paced-trust paced-plan-control paced-plan paced-plan-gated)
 shift || true
 if [[ $# -gt 0 ]]; then
  for requested in "$@"; do
@@ -30,8 +30,9 @@ for mode in "${modes[@]}"; do
  if [[ "$mode" == avoid-* ]]; then policy=1; avoid=1; fi
  if [[ "$mode" == avoid-thermal ]]; then avoidmode=1; fi
  if [[ "$mode" == avoid-balanced ]]; then avoidmode=2; fi
- if [[ "$mode" == plan || "$mode" == plan-control ]]; then
-  plan=1; if [[ "$mode" == plan ]]; then planuse=1; fi; mode=trust
+ if [[ "$mode" == plan || "$mode" == plan-control || "$mode" == plan-gated ]]; then
+  plan=1; if [[ "$mode" == plan ]]; then planuse=1; fi
+  if [[ "$mode" == plan-gated ]]; then planuse=2; fi; mode=trust
  fi
  if [[ "$mode" == trust* ]]; then
   trust=1; if [[ "$mode" == trust-fixed ]]; then trustmode=1; fi

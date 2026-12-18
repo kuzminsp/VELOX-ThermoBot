@@ -36,7 +36,7 @@ In version 0.9.0, we compared three algorithms across four virtual environments.
 
 We retain both positive and negative results: a more complex algorithm is not necessarily a better one. These small experiments help us identify what works and what still needs improvement.
 
-[Verified version 0.9.0 experiment results](https://github.com/kuzminsp/VELOX-EMU/actions/runs/50240833203). [Version 0.9.1](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50252782991) passed standalone CI. Planning improved average comfort (16.98% to 20.68%) and reduced contact in four matched worlds. Version 0.9.2 extends evaluation to [40 predefined paired worlds](docs/SURVEY.md); results pending.
+[Verified version 0.9.0 experiment results](https://github.com/kuzminsp/VELOX-EMU/actions/runs/50240833203). [Version 0.9.1](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50252782991) passed standalone CI. Planning improved average comfort (16.98% to 20.68%) and reduced contact in four matched worlds. Version 0.9.2 extends evaluation to [40 predefined paired worlds](docs/SURVEY.md); results: no overall comfort advantage and increased contact. Version 0.9.3 tests [reliability-gated planning in 40 new worlds](docs/GATE-SURVEY.md).
 
 ## How the experiment works
 

@@ -127,11 +127,11 @@ jobs:
           path: dist
       - name: Run ten matched worlds
         shell: pwsh
-        run: ./firmware/thermobot/survey.ps1 -Shard ${{ matrix.shard }}
+        run: ./firmware/thermobot/survey-gate.ps1 -Shard ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         with:
           name: survey-shard-${{ matrix.shard }}
-          path: dist/SURVEY-${{ matrix.shard }}/
+          path: dist/GATE-SURVEY-${{ matrix.shard }}/
           if-no-files-found: error
           retention-days: 30
   survey-summary:
@@ -149,7 +149,7 @@ jobs:
       - name: Validate and aggregate matched evidence
         run: |
           python3 scripts/survey.py --self-test
-          python3 scripts/survey.py survey-input survey-report
+          python3 scripts/survey_gate.py survey-input survey-report
           git rev-parse HEAD > survey-report/RESEARCH-COMMIT.txt
           cp ENGINE.lock survey-report/
       - uses: actions/upload-artifact@v4

@@ -67,6 +67,9 @@ typedef unsigned int u32;
 #if PLAN_MODEL
 #include "plan.h"
 #endif
+#if PLAN_USE == 2
+#include "gate.h"
+#endif
 #if TRUST_MODEL
 #include "trust.h"
 #endif
@@ -235,6 +238,9 @@ void main(void){
 #if PLAN_MODEL
     plan_reset(&plan);
 #endif
+#if PLAN_USE == 2
+    struct gate_state gate;gate_reset(&gate);
+#endif
 #if PACED
     MMIO(0x4002101c)|=1u;
     MMIO(0x40000000)=0;
@@ -270,7 +276,14 @@ void main(void){
 #endif
         if(obs.epochs)body_observe(&body,&surprise,avoid_previous_action,avoid_delta,(int)current1-(int)avoid_previous1);
 #endif
+#if PLAN_USE == 2
+        int gate_prediction=surprise.mean[avoid_previous_action];
+        u32 gate_known=surprise.count[avoid_previous_action]>=4;
+#endif
         u32 shock=obs.epochs?surprise_observe(&surprise,avoid_previous_action,avoid_delta):0;
+#if PLAN_USE == 2
+        if(obs.epochs)gate_observe(&gate,shock,gate_known,gate_prediction,avoid_delta*16);
+#endif
         if(shock)surprise_soften(&surprise,&avoid,avoid_previous_state,state);
 #if TRACE_LEARN
         if(shock)trace_clear(&trace);
@@ -324,7 +337,16 @@ void main(void){
 #if BODY_MODEL
 #if TRUST_MODEL
 #if PLAN_MODEL
+#if PLAN_USE == 2
+        /* Preserve computation even while inhibited; discard counterfactual
+         * plan counters, so the observer reports allowed proposals only. */
+        u32 allowed=gate_allowed(&gate);
+        struct plan_memory shadow={plan.considered,plan.changed};
+        struct choice chosen=plan_choose(&shadow,&trust,&body,&surprise,&avoid,state,current0,current1,obs.rng,exploration_mask,allowed);
+        if(allowed){plan.considered=shadow.considered;plan.changed=shadow.changed;}
+#else
         struct choice chosen=plan_choose(&plan,&trust,&body,&surprise,&avoid,state,current0,current1,obs.rng,exploration_mask,PLAN_USE);
+#endif
 #else
         struct choice chosen=trust_choose(&trust,&body,&surprise,&avoid,state,current0,current1,obs.rng,exploration_mask,TRUST_MODE);
 #endif
