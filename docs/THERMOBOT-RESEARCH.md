@@ -16,7 +16,11 @@ Agent receives temperature and forward range (10-bit ADC), acts through two GPIO
 | 0.8.8 | Truncated eligibility history | [run](https://github.com/kuzminsp/VELOX-EMU/actions/runs/50229757458) |
 | 0.8.9 | Sensorimotor forecasts | [run](https://github.com/kuzminsp/VELOX-EMU/actions/runs/50234824472) |
 | 0.9.0 | Independent reliability | [run](https://github.com/kuzminsp/VELOX-EMU/actions/runs/50240833203) |
-| 0.9.1-dev | Bounded two-step lookahead | Pending CI |
+| 0.9.1-dev | Bounded two-step lookahead | [verified standalone run](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50252782991) |
+| 0.9.2-dev | Fixed 40-world paired survey | Pending CI |
 
 ## Independent repository
-Migrated from VELOX-EMU commit b63517206cf0bbc38304fe2e22d4a499ee6ae0c9. Source engine pinned in ENGINE.lock. Original history remains upstream. Initial integrated 0.9.1 build failed with undefined memcpy/memset; standalone firmware supplies freestanding implementations. New CI must pass before claiming a verified version. No external DOI yet.
+Migrated from VELOX-EMU commit b63517206cf0bbc38304fe2e22d4a499ee6ae0c9. Source engine pinned in ENGINE.lock. Original history remains upstream. Initial integrated 0.9.1 build failed with undefined memcpy/memset; standalone firmware supplies freestanding implementations. Standalone CI passed after fixing the Windows source paths. No external DOI yet.
+
+## Expanded survey
+See [survey v1 protocol](SURVEY.md). Firmware unchanged; evaluation expanded to 40 matched worlds.

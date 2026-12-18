@@ -77,6 +77,17 @@ jobs:
         with:
           name: thermobot-firmware
           path: dist/thermobot
+      - name: Stage survey engine
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force survey-engine/thermobot | Out-Null
+          Copy-Item dist/remu.exe,dist/VELOX-Experiment.exe,dist/ENGINE.lock survey-engine/
+          Copy-Item dist/thermobot/thermobot-paced-plan*.bin survey-engine/thermobot/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: survey-engine
+          path: survey-engine/
+          retention-days: 7
       - name: Matched reliability controls
         shell: pwsh
         run: ./firmware/thermobot/compare-trust.ps1
@@ -96,5 +107,54 @@ jobs:
         with:
           name: VELOX-ThermoBot-windows-research
           path: dist/
+          if-no-files-found: error
+          retention-days: 30
+  survey:
+    needs: windows-experiment
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: survey-engine
+          path: dist
+      - name: Run ten matched worlds
+        shell: pwsh
+        run: ./firmware/thermobot/survey.ps1 -Shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: survey-shard-${{ matrix.shard }}
+          path: dist/SURVEY-${{ matrix.shard }}/
+          if-no-files-found: error
+          retention-days: 30
+  survey-summary:
+    needs: survey
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: survey-shard-*
+          path: survey-input
+      - name: Validate and aggregate matched evidence
+        run: |
+          python3 scripts/survey.py --self-test
+          python3 scripts/survey.py survey-input survey-report
+          git rev-parse HEAD > survey-report/RESEARCH-COMMIT.txt
+          cp ENGINE.lock survey-report/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VELOX-ThermoBot-survey-report
+          path: survey-report/
           if-no-files-found: error
           retention-days: 30
