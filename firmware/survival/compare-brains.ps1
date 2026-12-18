@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 param([ValidateRange(0,7)][int]$Shard=0)
 $ErrorActionPreference='Stop'
-# Predeclared fresh worlds: 16% and 100% charge, common 300 s horizon.
+# Timing-corrected rerun of v0.10.1 worlds: 16% and 100% charge, common 300 s horizon.
 # The full-charge cohort is an energy-retention test; censored lives are not deaths.
 $modes=@('random','table','mlp','reservoir','still','reservoir4','reservoir16','reservoir-decay')
 $arms=@(3,5,6,7,4)
@@ -24,6 +24,7 @@ for($i=$Shard*5;$i -lt ($Shard+1)*5;$i++){
         if($mode -in @(3,5,6,7) -and ($r.updates -lt 1 -or $r.weight_changes -lt 1)){throw "Agent did not learn: $name"}
         if($mode -eq 4 -and $r.travel_mm -gt .000001){throw 'Still baseline moved'}
         if($r.dead -and $r.remaining_energy -ne 0){throw 'Invalid death state'}
+        if($r.overruns -ne 0 -or $r.timing.period_ticks -ne 40960 -or $r.timing.max_compute_ticks -ge 24448){throw 'Invalid motor timing'}
         Copy-Item $cfg "dist/$out/config.json";Remove-Item $cfg
         $results+=@{name=$name;result=$r}
     }
@@ -31,4 +32,4 @@ for($i=$Shard*5;$i -lt ($Shard+1)*5;$i++){
     foreach($x in $results){if(($x.result.initial | ConvertTo-Json -Depth 10 -Compress) -ne $first){throw "Unpaired survival world $i"}}
     $rows+=@{id=$i;results=$results}
 }
-@{protocol='brain-survey-v1';worlds=$rows} | ConvertTo-Json -Depth 16 | Set-Content "dist/BRAIN-SURVEY-$Shard/survival.json"
+@{protocol='brain-survey-v2-timing';worlds=$rows} | ConvertTo-Json -Depth 16 | Set-Content "dist/BRAIN-SURVEY-$Shard/survival.json"

@@ -15,7 +15,7 @@ struct report {
     u32 explore,exploit,terminal,reserved;
 };
 __attribute__((section(".report"))) volatile struct report report;
-#if MODE == 2 || MODE == 3 || MODE >= 5
+#if MODE == 2 || MODE == 3 || (MODE >= 5 && MODE <= 7)
 __attribute__((section(".brain"))) volatile struct brain brain;
 #endif
 __attribute__((section(".energy"))) volatile u32 energy_sensor;
@@ -48,9 +48,15 @@ static u32 table_best(u32 s,u32 rng){
 }
 #endif
 #define CNT MMIO(0x40000024)
+#define COMPUTE_TICKS 24576u
+#define PWM_TICKS 16384u
+#define EPOCH_TICKS (COMPUTE_TICKS+PWM_TICKS)
+/* Fixed report ABI; separate audit state in unused SRAM below mailbox. */
+struct timing_report {u32 magic,period,compute_limit,max_compute,completed,expected_left,expected_right;};
+__attribute__((section(".timing"))) volatile struct timing_report timing;
 static void wait_until(u32 deadline){while(((CNT-deadline)&65535u)>=32768u){}}
 static void emit(u32 a,u32 b,u32 start){
-    u32 base=(start+8192u)&65535u;
+    u32 base=(start+COMPUTE_TICKS)&65535u;
     for(u32 i=0;i<32;i++){
         wait_until(base);MMIO(0x40011010)=(a?2u:0u)|(b?16u:0u);
         if(a<=b){if(a){wait_until((base+(a<<5))&65535u);MMIO(0x40011014)=2u;}
@@ -68,8 +74,10 @@ void main(void){
     MMIO(0x40011014)=18u;
     report.magic=0x53555256u;report.mode=MODE;report.epochs=report.updates=report.weight_changes=report.clipped=0;
     report.explore=report.exploit=report.terminal=report.reserved=0;
+    timing.magic=0x54494d32u;timing.period=EPOCH_TICKS;timing.compute_limit=COMPUTE_TICKS;
+    timing.max_compute=timing.completed=timing.expected_left=timing.expected_right=0;
     report.temp=report.range=report.energy=report.action=0;report.reward=0;report.rng=0x12345678u;
-#if MODE == 2 || MODE == 3 || MODE >= 5
+#if MODE == 2 || MODE == 3 || (MODE >= 5 && MODE <= 7)
     brain_reset(&brain);
 #endif
 #if MODE == 1
@@ -86,12 +94,17 @@ void main(void){
         u32 rng=report.rng;
         u32 s=state_id(t,dt,d);
         int r=report.epochs?reward(t,d,e,pe):0;
-#if MODE == 2 || MODE == 3 || MODE >= 5
+#if MODE == 2 || MODE == 3 || (MODE >= 5 && MODE <= 7)
         int x[8]={((int)t-512)/4,brain_clip(dt*4,-127,127),((int)d-512)/4,
             brain_clip(dd*2,-127,127),((int)e-32768)/256,
             brain_clip(de/4,-127,127),(int)(pa&3u)*64-96,(int)(pa>>2)*64-96};
         brain_encode(&brain,x,MODE!=2);
-        if(report.epochs)brain_train(&brain,pa,r,e==0,rng);
+        int scores[16];brain_scores(&brain,scores);
+        if(report.epochs){
+            int future=e?scores[brain_score_best(scores,rng)]:0;
+            brain_update(&brain,pa,r,future);
+            scores[pa]=brain_q(&brain,pa,0);
+        }
         report.updates=brain.updates;report.weight_changes=brain.nonzero;report.clipped=brain.clipped;
 #elif MODE == 1
         if(report.epochs){
@@ -107,6 +120,8 @@ void main(void){
         u32 a=rng&15u;
 #if MODE == 4
         a=0;
+#elif MODE == 8
+        a=report.epochs&15u;
 #elif MODE == 0
         report.explore++;
 #else
@@ -121,14 +136,22 @@ void main(void){
 #if MODE == 1
             a=table_best(s,rng);
 #else
-            a=brain_best(&brain,rng);
+            a=brain_score_best(scores,rng);
 #endif
             report.exploit++;
         }else report.explore++;
 #endif
         report.action=a;pt=t;pd=d;pe=e;pa=a;ps=s;
-        if(((CNT-start)&65535u)>=8192u)report.reserved++;
-        emit(motor(a&3u),motor(a>>2),start);
-        start=(start+24576u)&65535u;report.epochs++;
+        u32 elapsed=(CNT-start)&65535u;
+        if(elapsed>timing.max_compute)timing.max_compute=elapsed;
+        /* Leave margin for instrumentation and function entry before PWM. */
+        if(elapsed>=COMPUTE_TICKS-128u){report.reserved++;MMIO(0x40011014)=18u;for(;;){}}
+        u32 left=motor(a&3u),right=motor(a>>2);
+        emit(left,right,start);
+        /* Sum ideal high ticks only for completed epochs; host compares against
+         * measured GPIO high ticks, accounting for at most one unfinished epoch. */
+        timing.expected_left+=left<<10;timing.expected_right+=right<<10;
+        timing.completed++;
+        start=(start+EPOCH_TICKS)&65535u;report.epochs++;
     }
 }

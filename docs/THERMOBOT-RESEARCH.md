@@ -20,7 +20,8 @@ Agent receives temperature and forward range (10-bit ADC), acts through two GPIO
 | 0.9.2-dev | Fixed 40-world paired survey | [verified](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50265538123) |
 | 0.9.3-dev | Reliability-gated planning | [verified](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50268737497) |
 | 0.10.0-dev | TinyBrain and energy-limited survival | [verified](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50278944662) |
-| 0.10.1-dev | Neural capacity and exploration survey | Pending CI |
+| 0.10.1-dev | Neural capacity and exploration survey | [completed, timing confound](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50287087784) |
+| 0.10.2-dev | Common timing, PWM audit, corrected survey | Pending CI |
 
 ## Independent repository
 Migrated from VELOX-EMU commit b63517206cf0bbc38304fe2e22d4a499ee6ae0c9. Source engine pinned in ENGINE.lock. Original history remains upstream. Initial integrated 0.9.1 build failed with undefined memcpy/memset; standalone firmware supplies freestanding implementations. Standalone CI passed after fixing the Windows source paths. No external DOI yet.
@@ -36,3 +37,6 @@ See [SURVIVAL.md](SURVIVAL.md). The 0.9.3 gate did not establish general advanta
 
 ## TinyBrain pilot
 Eight matched worlds, all 40 lives completed. Mean observed lifetimes random 57.87 s, table 53.68 s, feedforward 61.95 s, recurrent 81.00 s, stationary 153.80 s. Recurrent mean comfort seconds 18.79 vs feedforward 5.26. Small pilot; no general superiority claim. Expanded [brain survey](BRAIN-SURVEY.md).
+
+## Timing correction
+The 0.10.1 results are confounded by compute deadline misses. See [TIMING.md](TIMING.md) for audit and matched rerun. Do not treat apparent 16-unit energy advantage as established learning superiority.

@@ -97,6 +97,9 @@ jobs:
         with:
           name: survival-firmware
           path: dist/survival
+      - name: Verify PWM and common decision timing before survey
+        shell: pwsh
+        run: ./firmware/survival/check-timing.ps1
       - name: Stage survival engine
         shell: pwsh
         run: |

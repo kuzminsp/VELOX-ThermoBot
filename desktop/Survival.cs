@@ -67,7 +67,7 @@ namespace VeloxEmu {
                 var json=new JavaScriptSerializer{MaxJsonLength=16*1024*1024};
                 string cfgPath=Path.GetFullPath(args[0]),dir=Path.GetDirectoryName(cfgPath);
                 var c=json.Deserialize<SurvivalConfig>(File.ReadAllText(cfgPath));
-                Check(c!=null&&c.Instructions>0&&c.Instructions<=30000000&&c.TicksPerSecond==100000&&c.Mode>=0&&c.Mode<=7&&c.InitialEnergy>0&&c.InitialEnergy<=100,"Invalid config");
+                Check(c!=null&&c.Instructions>0&&c.Instructions<=30000000&&c.TicksPerSecond==100000&&c.Mode>=0&&c.Mode<=8&&c.InitialEnergy>0&&c.InitialEnergy<=100,"Invalid config");
                 var world=new RobotWorld();world.Configure(c.Obstacles,c.World,c.Seed);
                 var battery=new Battery{Energy=c.InitialEnergy};
                 string root=Path.GetFullPath(Path.Combine(dir,c.Output));Directory.CreateDirectory(root);
@@ -77,9 +77,12 @@ namespace VeloxEmu {
                     Sensors(live,world,battery);
                     var left=Read(live,"PC1");var right=Read(live,"PC4");
                     ulong ticks=LiveSession.U64(live.State,"ticks"),remaining=(ulong)c.Instructions;
+                    ulong initialTicks=ticks,initialLeftHigh=left.High,initialRightHigh=right.High;
                     int neurons=c.Mode==5?4:c.Mode==6?16:(c.Mode==2||c.Mode==3||c.Mode==7?8:0);
                     int brainBytes=neurons==0?0:32*(neurons+1)+2*neurons+12;
                     double nextSnapshot=0,nextTrace=0;
+                    uint audited=0,priorExpectedL=0,priorExpectedR=0;
+                    ulong priorHighL=initialLeftHigh,priorHighR=initialRightHigh;
                     using(var neural=new StreamWriter(Path.Combine(root,"neural.csv")))
                     using(var csv=new StreamWriter(Path.Combine(root,"trajectory.csv"))){
                         neural.WriteLine("seconds,epoch,energy_percent,action,updates,weight_changes,clipped,overruns,active_neurons,weight_l1,weight_nonzero,hidden_states,weights");
@@ -96,6 +99,18 @@ namespace VeloxEmu {
                                 battery.Advance(world,(double)(now-ticks)/c.TicksPerSecond,dl,dr);
                                 if(world.Seconds>=nextTrace||battery.Energy==0){
                                     csv.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0:R},{1:R},{2:R},{3:R},{4:R},{5:R},{6:R},{7}",world.Seconds,battery.Energy,world.Temperature,world.X,world.Y,dl,dr,world.Contact?1:0));nextTrace=world.Seconds+.1;
+                                }
+                            }
+                            if(c.Mode==8){
+                                byte[] q=live.Memory(0x200003c0UL,28);
+                                if(BitConverter.ToUInt32(q,0)==0x54494d32u){
+                                    uint done=BitConverter.ToUInt32(q,16);
+                                    if(done>audited){
+                                        Check(done==audited+1,"Missed PWM epoch");
+                                        uint el=BitConverter.ToUInt32(q,20),er=BitConverter.ToUInt32(q,24);
+                                        Check(Math.Abs((double)(l.High-priorHighL)-(el-priorExpectedL))<=512&&Math.Abs((double)(r.High-priorHighR)-(er-priorExpectedR))<=512,"PWM per-epoch error at "+done);
+                                        audited=done;priorExpectedL=el;priorExpectedR=er;priorHighL=l.High;priorHighR=r.High;
+                                    }
                                 }
                             }
                             left=l;right=r;ticks=now;
@@ -119,7 +134,29 @@ namespace VeloxEmu {
                     Check(!live.Terminal&&world.Seconds>0,"Unexpected guest terminal");
                     byte[] h=live.Memory(0x20000000UL,64);
                     Check(BitConverter.ToUInt32(h,0)==0x53555256u&&BitConverter.ToUInt32(h,4)==c.Mode,"Survival ABI");
-                    var summary=new {initial=initial,mode=c.Mode,instructions=LiveSession.U64(live.State,"instructions"),lifetime_seconds=world.Seconds,dead=battery.Energy==0,remaining_energy=battery.Energy,comfort_seconds=world.ComfortSeconds,comfort_fraction=world.ComfortSeconds/world.Seconds,mean_discomfort=world.DiscomfortDegreeSeconds/world.Seconds,contact_fraction=world.ContactSeconds/world.Seconds,travel_mm=world.TravelMm,epochs=BitConverter.ToUInt32(h,8),updates=BitConverter.ToUInt32(h,32),weight_changes=BitConverter.ToUInt32(h,36),clipped=BitConverter.ToUInt32(h,40),explore=BitConverter.ToUInt32(h,48),exploit=BitConverter.ToUInt32(h,52),overruns=BitConverter.ToUInt32(h,60),neurons=neurons};
+                    byte[] audit=live.Memory(0x200003c0UL,28);
+                    Check(BitConverter.ToUInt32(audit,0)==0x54494d32u,"Timing ABI");
+                    uint period=BitConverter.ToUInt32(audit,4),compute=BitConverter.ToUInt32(audit,8);
+                    uint maxCompute=BitConverter.ToUInt32(audit,12),completed=BitConverter.ToUInt32(audit,16);
+                    uint expectedLeft=BitConverter.ToUInt32(audit,20),expectedRight=BitConverter.ToUInt32(audit,24);
+                    uint overruns=BitConverter.ToUInt32(h,60);
+                    Check(period==40960&&compute==24576&&overruns==0&&maxCompute<compute-128,"Compute window violated: "+maxCompute+" overruns "+overruns);
+                    // Snapshot may interrupt completion instrumentation; tolerate one partial epoch.
+                    Check(Math.Abs((long)completed-(long)BitConverter.ToUInt32(h,8))<=1,"Epoch audit mismatch");
+                    double actualLeft=left.High-initialLeftHigh,actualRight=right.High-initialRightHigh;
+                    double errorLeft=Math.Abs(actualLeft-expectedLeft),errorRight=Math.Abs(actualRight-expectedRight);
+                    double tolerance=512.0*completed+16384;
+                    Check(errorLeft<=tolerance&&errorRight<=tolerance,"PWM cumulative high ticks mismatch: "+errorLeft+"/"+errorRight+" limit "+tolerance);
+                    Check(Math.Abs((double)(ticks-initialTicks)-(double)completed*period)<=2*period,"Epoch period mismatch");
+                    if(c.Mode==8){
+                        Check(completed>=64&&audited==completed,"Insufficient forced PWM cycles");
+                        // One complete 16-action sequence: each motor level repeated 4 times.
+                        uint full=completed/16,rest=completed%16;
+                        ulong idealL=(ulong)full*122880,idealR=idealL;
+                        for(uint k=0;k<rest;k++){idealL+=(k&3u)*5120u;idealR+=(k>>2)*5120u;}
+                        Check(expectedLeft==idealL&&expectedRight==idealR,"Forced PWM command coverage mismatch");
+                    }
+                    var summary=new {timing=new {period_ticks=period,compute_ticks=compute,max_compute_ticks=maxCompute,completed=completed,expected_left_high=expectedLeft,expected_right_high=expectedRight,actual_left_high=actualLeft,actual_right_high=actualRight,error_left=errorLeft,error_right=errorRight,tolerance=tolerance},initial=initial,mode=c.Mode,instructions=LiveSession.U64(live.State,"instructions"),lifetime_seconds=world.Seconds,dead=battery.Energy==0,remaining_energy=battery.Energy,comfort_seconds=world.ComfortSeconds,comfort_fraction=world.ComfortSeconds/world.Seconds,mean_discomfort=world.DiscomfortDegreeSeconds/world.Seconds,contact_fraction=world.ContactSeconds/world.Seconds,travel_mm=world.TravelMm,epochs=BitConverter.ToUInt32(h,8),updates=BitConverter.ToUInt32(h,32),weight_changes=BitConverter.ToUInt32(h,36),clipped=BitConverter.ToUInt32(h,40),explore=BitConverter.ToUInt32(h,48),exploit=BitConverter.ToUInt32(h,52),overruns=BitConverter.ToUInt32(h,60),neurons=neurons};
                     if(neurons>0){
                         byte[] weights=live.Memory(0x20000040UL,brainBytes);
                         File.WriteAllBytes(Path.Combine(root,"brain.bin"),weights);
