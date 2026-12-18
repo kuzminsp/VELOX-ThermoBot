@@ -61,10 +61,15 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          $src=@('.engine/desktop/VeloxEmu.cs','.engine/desktop/LiveDebug.cs','.engine/desktop/RobotWorld.cs','.engine/desktop/Experiment.cs')
-          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /optimize+ /out:dist/VELOX-Experiment.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll $src /main:VeloxEmu.ExperimentProgram
+          $src = (Resolve-Path '.engine\desktop\VeloxEmu.cs').Path
+          $debug = (Resolve-Path '.engine\desktop\LiveDebug.cs').Path
+          $world = (Resolve-Path '.engine\desktop\RobotWorld.cs').Path
+          $experiment = (Resolve-Path '.engine\desktop\Experiment.cs').Path
+          $cli = Join-Path (Resolve-Path dist).Path 'VELOX-Experiment.exe'
+          $gui = Join-Path (Resolve-Path dist).Path 'VELOX-EMU.exe'
+          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /optimize+ "/out:$cli" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "$src" "$debug" "$world" "$experiment" /main:VeloxEmu.ExperimentProgram
           if($LASTEXITCODE -ne 0){throw 'Experiment compilation failed'}
-          & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /out:dist/VELOX-EMU.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll $src /main:VeloxEmu.Program
+          & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ "/out:$gui" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "$src" "$debug" "$world" "$experiment" /main:VeloxEmu.Program
           if($LASTEXITCODE -ne 0){throw 'GUI compilation failed'}
           Copy-Item .engine/target/x86_64-pc-windows-msvc/release/remu.exe dist/
           Copy-Item VERSION,ENGINE.lock dist/
