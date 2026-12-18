@@ -9,7 +9,7 @@ namespace VeloxEmu {
     // Deliberately synthetic battery chemistry. Energy normalized to percent.
     // No control decisions on host. Model operates on measured GPIO duty.
     sealed class Battery {
-        public double Energy=100, Health=100, Body, BodyComfort, AmbientBase, DynamicAmplitude;
+        public double Energy=100, Health=100, Body, BodyComfort, AmbientBase, InitialWave, DynamicAmplitude;
         public bool Dead {get{return Energy<=0||Health<=0;}}
         public static double HealthRate(double t){
             double d=Math.Abs(t-24);
@@ -28,7 +28,7 @@ namespace VeloxEmu {
                 double phase=2*Math.PI*world.Seconds/120;
                 field.TemperatureBase=AmbientBase+DynamicAmplitude*Math.Sin(phase);
                 field.GradientX=world.GradientX;field.GradientY=world.GradientY;
-                field.Wave=world.Wave+Math.Sin(phase*2);
+                field.Wave=InitialWave+Math.Sin(phase*2);
                 world.SetField(field);
             }
             double air=world.Temperature;
@@ -85,6 +85,14 @@ namespace VeloxEmu {
             Check(Math.Abs(b.Advance(w,1,0,0)-.002)<1e-8&&b.Dead&&b.Energy>0,"thermal death");
             b=new Battery{Health=99.99,Body=24};
             b.Advance(w,.02,0,0);Check(b.Health==100,"recovery");
+            w.Configure(false,new WorldConfig{TemperatureBase=15,GradientX=18,GradientY=0,Wave=1},0);
+            b=new Battery{AmbientBase=15,InitialWave=1,DynamicAmplitude=4,Body=w.Temperature};
+            for(int step=0;step<=1200;step++){
+                b.Health=100;
+                b.Advance(w,.1,0,0);
+                Check(w.Wave>=0&&w.Wave<=2,"wave drift");
+            }
+            Check(Math.Abs(w.Wave-1)<1e-7&&Math.Abs(w.BaseTemperature-15)<1e-7,"climate cycle");
         }
         public static int Main(string[] args){
             try{
@@ -96,7 +104,7 @@ namespace VeloxEmu {
                 var c=json.Deserialize<SurvivalConfig>(File.ReadAllText(cfgPath));
                 Check(c!=null&&c.Instructions>0&&c.Instructions<=30000000&&c.TicksPerSecond==100000&&c.Mode>=0&&c.Mode<=8&&c.InitialEnergy>0&&c.InitialEnergy<=100,"Invalid config");
                 var world=new RobotWorld();world.Configure(c.Obstacles,c.World,c.Seed);
-                var battery=new Battery{Energy=c.InitialEnergy,Body=world.Temperature,AmbientBase=world.BaseTemperature,DynamicAmplitude=c.Dynamic?4:0};
+                var battery=new Battery{Energy=c.InitialEnergy,Body=world.Temperature,AmbientBase=world.BaseTemperature,InitialWave=world.Wave,DynamicAmplitude=c.Dynamic?4:0};
                 string root=Path.GetFullPath(Path.Combine(dir,c.Output));Directory.CreateDirectory(root);
                 string image=Path.GetFullPath(Path.Combine(dir,c.Firmware));
                 var initial=new {moving_field=c.Dynamic,seed=c.Seed,energy=battery.Energy,width=world.Width,height=world.Height,x=world.X,y=world.Y,heading=world.Heading,temp=world.Temperature,range=world.Distance,temperature_base=world.BaseTemperature,gx=world.GradientX,gy=world.GradientY,wave=world.Wave,rectangles=world.Obstacles.ConvertAll(r=>new double[]{r.X,r.Y,r.Width,r.Height})};
