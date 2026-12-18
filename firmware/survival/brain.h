@@ -1,9 +1,14 @@
 /* SPDX-License-Identifier: MIT OR Apache-2.0 */
 #ifndef VELOX_BRAIN_H
 #define VELOX_BRAIN_H
+#ifndef BRAIN_N
 #define BRAIN_N 8
+#endif
 #define BRAIN_A 16
-#define BRAIN_F 9
+#define BRAIN_F (BRAIN_N+1)
+#if BRAIN_N != 4 && BRAIN_N != 8 && BRAIN_N != 16
+#error Unsupported brain size
+#endif
 /* Q values in integer reward units; features Q7, weights integer Q values.
  * Input/reservoir signs are deterministic pseudo-random, not trained.
  * Fixed sparse ring recurrence with leak; no multiply on RV32E.
@@ -17,8 +22,8 @@ struct brain {
 static inline int brain_clip(int x,int lo,int hi){return x<lo?lo:x>hi?hi:x;}
 static inline unsigned int brain_rng(unsigned int x){x^=x<<13;x^=x>>17;x^=x<<5;return x;}
 static inline void brain_reset(volatile struct brain *b){
-    for(unsigned int a=0;a<16;a++)for(unsigned int i=0;i<9;i++)b->w[a][i]=0;
-    for(unsigned int i=0;i<8;i++)b->h[i]=b->prev[i]=0;
+    for(unsigned int a=0;a<16;a++)for(unsigned int i=0;i<BRAIN_F;i++)b->w[a][i]=0;
+    for(unsigned int i=0;i<BRAIN_N;i++)b->h[i]=b->prev[i]=0;
     b->updates=b->nonzero=b->clipped=0;
 }
 /* Bounded binary quantization: signed 0, 16, 32, 64 or 128. */
@@ -28,19 +33,19 @@ static inline int brain_product(int weight,int feature){
     return feature<0?-v:v;
 }
 static inline void brain_encode(volatile struct brain *b,const int x[8],unsigned int recurrent){
-    int next[8];unsigned int rng=0xa53c91e7u;
-    for(unsigned int i=0;i<8;i++){
+    int next[BRAIN_N];unsigned int rng=0xa53c91e7u;
+    for(unsigned int i=0;i<BRAIN_N;i++){
         int sum=0;
         for(unsigned int j=0;j<8;j++){rng=brain_rng(rng);sum+=(rng&1u)?x[j]:-x[j];}
         sum/=4;
-        if(recurrent)sum+=b->h[(i+7u)&7u]/2+b->h[i]/4;
+        if(recurrent)sum+=b->h[(i+BRAIN_N-1u)&(BRAIN_N-1u)]/2+b->h[i]/4;
         next[i]=brain_clip(sum,-127,127);
     }
-    for(unsigned int i=0;i<8;i++){b->prev[i]=b->h[i];b->h[i]=(signed char)next[i];}
+    for(unsigned int i=0;i<BRAIN_N;i++){b->prev[i]=b->h[i];b->h[i]=(signed char)next[i];}
 }
 static inline int brain_q(const volatile struct brain *b,unsigned int a,unsigned int previous){
-    int q=b->w[a][8];
-    for(unsigned int i=0;i<8;i++)q+=brain_product(b->w[a][i],previous?b->prev[i]:b->h[i]);
+    int q=b->w[a][BRAIN_N];
+    for(unsigned int i=0;i<BRAIN_N;i++)q+=brain_product(b->w[a][i],previous?b->prev[i]:b->h[i]);
     return brain_clip(q,-2048,2048);
 }
 static inline unsigned int brain_best(const volatile struct brain *b,unsigned int rng){
@@ -56,8 +61,8 @@ static inline void brain_train(volatile struct brain *b,unsigned int action,int 
     int error=brain_clip(reward+future*7/8-brain_q(b,action,1),-256,256);
     int step=error/8;
     if(!step&&error)step=error>0?1:-1;
-    for(unsigned int i=0;i<9;i++){
-        int delta=i==8?step:brain_product(step,b->prev[i]);
+    for(unsigned int i=0;i<BRAIN_F;i++){
+        int delta=i==BRAIN_N?step:brain_product(step,b->prev[i]);
         int old=b->w[action][i],v=brain_clip(old+delta,-512,512);
         if(v!=old)b->nonzero++;
         if(v!=old+delta)b->clipped++;

@@ -5,7 +5,7 @@ typedef unsigned int u32;
 #ifndef MODE
 #define MODE 0
 #endif
-/* ABI: 64-byte report at 0x20000000, 316-byte neural state,
+/* ABI: 64-byte report at 0x20000000, size-dependent neural state,
  * 4-byte energy sensor at 0x200003fc, external virtual sensor.
  * 0..65535 energy units, host updates before first instruction and between chunks.
  */
@@ -15,7 +15,7 @@ struct report {
     u32 explore,exploit,terminal,reserved;
 };
 __attribute__((section(".report"))) volatile struct report report;
-#if MODE >= 2 && MODE <= 3
+#if MODE == 2 || MODE == 3 || MODE >= 5
 __attribute__((section(".brain"))) volatile struct brain brain;
 #endif
 __attribute__((section(".energy"))) volatile u32 energy_sensor;
@@ -69,7 +69,7 @@ void main(void){
     report.magic=0x53555256u;report.mode=MODE;report.epochs=report.updates=report.weight_changes=report.clipped=0;
     report.explore=report.exploit=report.terminal=report.reserved=0;
     report.temp=report.range=report.energy=report.action=0;report.reward=0;report.rng=0x12345678u;
-#if MODE >= 2 && MODE <= 3
+#if MODE == 2 || MODE == 3 || MODE >= 5
     brain_reset(&brain);
 #endif
 #if MODE == 1
@@ -86,11 +86,11 @@ void main(void){
         u32 rng=report.rng;
         u32 s=state_id(t,dt,d);
         int r=report.epochs?reward(t,d,e,pe):0;
-#if MODE >= 2 && MODE <= 3
+#if MODE == 2 || MODE == 3 || MODE >= 5
         int x[8]={((int)t-512)/4,brain_clip(dt*4,-127,127),((int)d-512)/4,
             brain_clip(dd*2,-127,127),((int)e-32768)/256,
             brain_clip(de/4,-127,127),(int)(pa&3u)*64-96,(int)(pa>>2)*64-96};
-        brain_encode(&brain,x,MODE==3);
+        brain_encode(&brain,x,MODE!=2);
         if(report.epochs)brain_train(&brain,pa,r,e==0,rng);
         report.updates=brain.updates;report.weight_changes=brain.nonzero;report.clipped=brain.clipped;
 #elif MODE == 1
@@ -110,7 +110,14 @@ void main(void){
 #elif MODE == 0
         report.explore++;
 #else
-        if((rng>>16)&3u){
+        /* Exploration schedule is based only on age, not desired motor actions.
+         * Constant 25% in all other learners. Mode 7: 25%, 12.5%, 6.25%. */
+        u32 mask=3;
+#if MODE == 7
+        if(report.epochs>=128)mask=7;
+        if(report.epochs>=512)mask=15;
+#endif
+        if((rng>>16)&mask){
 #if MODE == 1
             a=table_best(s,rng);
 #else
@@ -120,6 +127,7 @@ void main(void){
         }else report.explore++;
 #endif
         report.action=a;pt=t;pd=d;pe=e;pa=a;ps=s;
+        if(((CNT-start)&65535u)>=8192u)report.reserved++;
         emit(motor(a&3u),motor(a>>2),start);
         start=(start+24576u)&65535u;report.epochs++;
     }

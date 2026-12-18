@@ -28,7 +28,9 @@ jobs:
       - name: Build all firmware
         run: |
           bash firmware/thermobot/build.sh out
-          cc -std=c99 -Wall -Wextra -Werror -O2 firmware/survival/brain_test.c -o /tmp/brain-test && /tmp/brain-test
+          for n in 4 8 16; do
+            cc -std=c99 -Wall -Wextra -Werror -O2 -DBRAIN_N=$n firmware/survival/brain_test.c -o /tmp/brain-test && /tmp/brain-test || exit 1
+          done
           bash firmware/survival/build.sh out
       - uses: actions/upload-artifact@v4
         with:
@@ -132,9 +134,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -145,11 +147,11 @@ jobs:
           path: dist
       - name: Run matched survival worlds
         shell: pwsh
-        run: ./firmware/survival/compare.ps1 -Shard ${{ matrix.shard }}
+        run: ./firmware/survival/compare-brains.ps1 -Shard ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         with:
           name: survival-shard-${{ matrix.shard }}
-          path: dist/SURVIVAL-${{ matrix.shard }}/
+          path: dist/BRAIN-SURVEY-${{ matrix.shard }}/
           if-no-files-found: error
           retention-days: 30
   survival-summary:
@@ -165,7 +167,7 @@ jobs:
           path: survival-input
       - name: Aggregate survival evidence
         run: |
-          python3 scripts/survival.py survival-input survival-report
+          python3 scripts/brain_survey.py survival-input survival-report
           git rev-parse HEAD > survival-report/RESEARCH-COMMIT.txt
           cp ENGINE.lock survival-report/
       - uses: actions/upload-artifact@v4

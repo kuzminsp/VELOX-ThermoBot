@@ -11,7 +11,7 @@ SECTIONS {
  .bss (NOLOAD) : { *(.bss*) *(.sbss*) *(COMMON) } > RAM
  __stack_top = ORIGIN(RAM)+LENGTH(RAM);
  ASSERT(SIZEOF(.report)==64, "report ABI")
- ASSERT(SIZEOF(.brain)==0 || SIZEOF(.brain)==316, "brain ABI")
+ ASSERT(SIZEOF(.brain)==0 || SIZEOF(.brain)==180 || SIZEOF(.brain)==316 || SIZEOF(.brain)==588, "brain ABI")
  ASSERT(SIZEOF(.table)==0 || SIZEOF(.table)==576, "table ABI")
  ASSERT(SIZEOF(.energy)==4, "energy ABI")
  ASSERT(ADDR(.energy)==ORIGIN(RAM)+1020, "energy address")

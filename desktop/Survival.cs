@@ -67,7 +67,7 @@ namespace VeloxEmu {
                 var json=new JavaScriptSerializer{MaxJsonLength=16*1024*1024};
                 string cfgPath=Path.GetFullPath(args[0]),dir=Path.GetDirectoryName(cfgPath);
                 var c=json.Deserialize<SurvivalConfig>(File.ReadAllText(cfgPath));
-                Check(c!=null&&c.Instructions>0&&c.Instructions<=30000000&&c.TicksPerSecond==100000&&c.Mode>=0&&c.Mode<=4&&c.InitialEnergy>0&&c.InitialEnergy<=100,"Invalid config");
+                Check(c!=null&&c.Instructions>0&&c.Instructions<=30000000&&c.TicksPerSecond==100000&&c.Mode>=0&&c.Mode<=7&&c.InitialEnergy>0&&c.InitialEnergy<=100,"Invalid config");
                 var world=new RobotWorld();world.Configure(c.Obstacles,c.World,c.Seed);
                 var battery=new Battery{Energy=c.InitialEnergy};
                 string root=Path.GetFullPath(Path.Combine(dir,c.Output));Directory.CreateDirectory(root);
@@ -77,7 +77,12 @@ namespace VeloxEmu {
                     Sensors(live,world,battery);
                     var left=Read(live,"PC1");var right=Read(live,"PC4");
                     ulong ticks=LiveSession.U64(live.State,"ticks"),remaining=(ulong)c.Instructions;
+                    int neurons=c.Mode==5?4:c.Mode==6?16:(c.Mode==2||c.Mode==3||c.Mode==7?8:0);
+                    int brainBytes=neurons==0?0:32*(neurons+1)+2*neurons+12;
+                    double nextSnapshot=0,nextTrace=0;
+                    using(var neural=new StreamWriter(Path.Combine(root,"neural.csv")))
                     using(var csv=new StreamWriter(Path.Combine(root,"trajectory.csv"))){
+                        neural.WriteLine("seconds,epoch,energy_percent,action,updates,weight_changes,clipped,overruns,active_neurons,weight_l1,weight_nonzero,hidden_states,weights");
                         csv.WriteLine("seconds,energy_percent,temp_c,x_mm,y_mm,left,right,contact");
                         while(remaining>0&&!live.Terminal&&battery.Energy>0){
                             ulong before=LiveSession.U64(live.State,"instructions");
@@ -89,9 +94,23 @@ namespace VeloxEmu {
                             var l=Read(live,"PC1");var r=Read(live,"PC4");double dl,dr;
                             if(now>ticks&&RobotWorld.Duty(left,l,out dl)&&RobotWorld.Duty(right,r,out dr)){
                                 battery.Advance(world,(double)(now-ticks)/c.TicksPerSecond,dl,dr);
-                                csv.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0:R},{1:R},{2:R},{3:R},{4:R},{5:R},{6:R},{7}",world.Seconds,battery.Energy,world.Temperature,world.X,world.Y,dl,dr,world.Contact?1:0));
+                                if(world.Seconds>=nextTrace||battery.Energy==0){
+                                    csv.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0:R},{1:R},{2:R},{3:R},{4:R},{5:R},{6:R},{7}",world.Seconds,battery.Energy,world.Temperature,world.X,world.Y,dl,dr,world.Contact?1:0));nextTrace=world.Seconds+.1;
+                                }
                             }
                             left=l;right=r;ticks=now;
+                            if(neurons>0&&world.Seconds>=nextSnapshot){
+                                byte[] nh=live.Memory(0x20000000UL,64);
+                                if(BitConverter.ToUInt32(nh,0)==0x53555256u){
+                                    byte[] nb=live.Memory(0x20000040UL,brainBytes);
+                                    int count=16*(neurons+1),l1=0,nz=0,active=0;
+                                    var weights=new string[count];var hidden=new string[neurons];
+                                    for(int k=0;k<count;k++){int value=BitConverter.ToInt16(nb,k*2);l1+=Math.Abs(value);if(value!=0)nz++;weights[k]=value.ToString(CultureInfo.InvariantCulture);}
+                                    for(int k=0;k<neurons;k++){int value=unchecked((sbyte)nb[count*2+k]);if(value!=0)active++;hidden[k]=value.ToString(CultureInfo.InvariantCulture);}
+                                    neural.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0:R},{1},{2:R},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12}",world.Seconds,BitConverter.ToUInt32(nh,8),battery.Energy,BitConverter.ToUInt32(nh,24),BitConverter.ToUInt32(nh,32),BitConverter.ToUInt32(nh,36),BitConverter.ToUInt32(nh,40),BitConverter.ToUInt32(nh,60),active,l1,nz,string.Join(";",hidden),string.Join(";",weights)));
+                                }
+                                nextSnapshot+=10;
+                            }
                             if(battery.Energy==0)break; // host power cut, no unpowered guest execution
                             Check(!live.Terminal&&live.Reason=="InstructionLimit","Unexpected guest stop "+live.Reason);
                             Sensors(live,world,battery);
@@ -100,9 +119,9 @@ namespace VeloxEmu {
                     Check(!live.Terminal&&world.Seconds>0,"Unexpected guest terminal");
                     byte[] h=live.Memory(0x20000000UL,64);
                     Check(BitConverter.ToUInt32(h,0)==0x53555256u&&BitConverter.ToUInt32(h,4)==c.Mode,"Survival ABI");
-                    var summary=new {initial=initial,mode=c.Mode,instructions=LiveSession.U64(live.State,"instructions"),lifetime_seconds=world.Seconds,dead=battery.Energy==0,remaining_energy=battery.Energy,comfort_seconds=world.ComfortSeconds,comfort_fraction=world.ComfortSeconds/world.Seconds,mean_discomfort=world.DiscomfortDegreeSeconds/world.Seconds,contact_fraction=world.ContactSeconds/world.Seconds,travel_mm=world.TravelMm,epochs=BitConverter.ToUInt32(h,8),updates=BitConverter.ToUInt32(h,32),weight_changes=BitConverter.ToUInt32(h,36),clipped=BitConverter.ToUInt32(h,40),explore=BitConverter.ToUInt32(h,48),exploit=BitConverter.ToUInt32(h,52)};
-                    if(c.Mode==2||c.Mode==3){
-                        byte[] weights=live.Memory(0x20000040UL,316);
+                    var summary=new {initial=initial,mode=c.Mode,instructions=LiveSession.U64(live.State,"instructions"),lifetime_seconds=world.Seconds,dead=battery.Energy==0,remaining_energy=battery.Energy,comfort_seconds=world.ComfortSeconds,comfort_fraction=world.ComfortSeconds/world.Seconds,mean_discomfort=world.DiscomfortDegreeSeconds/world.Seconds,contact_fraction=world.ContactSeconds/world.Seconds,travel_mm=world.TravelMm,epochs=BitConverter.ToUInt32(h,8),updates=BitConverter.ToUInt32(h,32),weight_changes=BitConverter.ToUInt32(h,36),clipped=BitConverter.ToUInt32(h,40),explore=BitConverter.ToUInt32(h,48),exploit=BitConverter.ToUInt32(h,52),overruns=BitConverter.ToUInt32(h,60),neurons=neurons};
+                    if(neurons>0){
+                        byte[] weights=live.Memory(0x20000040UL,brainBytes);
                         File.WriteAllBytes(Path.Combine(root,"brain.bin"),weights);
                     }
                     string report=json.Serialize(summary);File.WriteAllText(Path.Combine(root,"summary.json"),report);

@@ -6,7 +6,7 @@ authors:
   - name: "VELOX Lab (kuzminsp)"
 repository-code: "https://github.com/kuzminsp/VELOX-ThermoBot"
 url: "https://github.com/kuzminsp/VELOX-ThermoBot"
-version: "0.10.0-dev"
+version: "0.10.1-dev"
 license: "MIT OR Apache-2.0"
 keywords:
   - embedded-ai

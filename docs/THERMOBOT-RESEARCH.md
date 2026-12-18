@@ -19,7 +19,8 @@ Agent receives temperature and forward range (10-bit ADC), acts through two GPIO
 | 0.9.1-dev | Bounded two-step lookahead | [verified standalone run](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50252782991) |
 | 0.9.2-dev | Fixed 40-world paired survey | [verified](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50265538123) |
 | 0.9.3-dev | Reliability-gated planning | [verified](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50268737497) |
-| 0.10.0-dev | TinyBrain and energy-limited survival | Pending CI |
+| 0.10.0-dev | TinyBrain and energy-limited survival | [verified](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50278944662) |
+| 0.10.1-dev | Neural capacity and exploration survey | Pending CI |
 
 ## Independent repository
 Migrated from VELOX-EMU commit b63517206cf0bbc38304fe2e22d4a499ee6ae0c9. Source engine pinned in ENGINE.lock. Original history remains upstream. Initial integrated 0.9.1 build failed with undefined memcpy/memset; standalone firmware supplies freestanding implementations. Standalone CI passed after fixing the Windows source paths. No external DOI yet.
@@ -32,3 +33,6 @@ See [survey v1 protocol](SURVEY.md). Firmware unchanged; evaluation expanded to 
 
 ## Survival experiment
 See [SURVIVAL.md](SURVIVAL.md). The 0.9.3 gate did not establish general advantage. New body and online neural architecture are tested separately; earlier protocols remain reproducible.
+
+## TinyBrain pilot
+Eight matched worlds, all 40 lives completed. Mean observed lifetimes random 57.87 s, table 53.68 s, feedforward 61.95 s, recurrent 81.00 s, stationary 153.80 s. Recurrent mean comfort seconds 18.79 vs feedforward 5.26. Small pilot; no general superiority claim. Expanded [brain survey](BRAIN-SURVEY.md).

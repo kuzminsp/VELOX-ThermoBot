@@ -10,7 +10,7 @@ ThermoBot is a VELOX Lab experiment exploring how simple forms of intelligent be
 
 ## New: a finite lifetime and a tiny brain
 
-Version 0.10.0 introduces a battery that drains through movement and unfavourable temperatures, and an eight-unit recurrent network that learns on the guest MCU. We measure lifetime and time lived in comfort, alongside controls. [Survival experiment and technical details](docs/SURVIVAL.md). Results pending.
+Version 0.10.0 introduces a battery that drains through movement and unfavourable temperatures, and an eight-unit recurrent network that learns on the guest MCU. We measure lifetime and time lived in comfort, alongside controls. [Survival experiment and technical details](docs/SURVIVAL.md). The first eight-world pilot passed CI; recurrent agent lived 81.00 s on average vs 61.95 s for feedforward. [Expanded capacity survey](docs/BRAIN-SURVEY.md) is now under test.
 
 ## ThermoBot's world
 
