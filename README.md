@@ -8,6 +8,10 @@
 
 ThermoBot is a VELOX Lab experiment exploring how simple forms of intelligent behaviour can emerge through learning. We chose an inexpensive CH32V003 microcontroller with 16 KiB of program memory and just 2 KiB of RAM. Rather than telling a robot exactly how to move, we want to see what it can learn for itself with such limited resources.
 
+## New: a finite lifetime and a tiny brain
+
+Version 0.10.0 introduces a battery that drains through movement and unfavourable temperatures, and an eight-unit recurrent network that learns on the guest MCU. We measure lifetime and time lived in comfort, alongside controls. [Survival experiment and technical details](docs/SURVIVAL.md). Results pending.
+
 ## ThermoBot's world
 
 Imagine a small robot in an unfamiliar room. Some areas are warmer than others, and obstacles stand in its way. The robot has two motors and two sensory channels: temperature and distance to an obstacle ahead.

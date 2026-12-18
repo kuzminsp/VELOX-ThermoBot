@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Web.Script.Serialization;
+
+namespace VeloxEmu {
+    // Deliberately synthetic battery chemistry. Energy normalized to percent.
+    // No control decisions on host. Model operates on measured GPIO duty.
+    sealed class Battery {
+        public double Energy=100;
+        public const double BaseRate=0.04, MotorRate=0.16, ThermalFactor=0.025;
+        public static double Rate(double temperature,double left,double right) {
+            double deficit=Math.Max(0,Math.Max(23-temperature,temperature-25));
+            return (BaseRate+MotorRate*(left+right)/2)*(1+ThermalFactor*deficit*deficit);
+        }
+        public int Code {get{return Energy<=0?0:Math.Max(1,Math.Min(65535,(int)Math.Round(Energy*65535/100)));}}
+        public double Advance(RobotWorld world,double dt,double left,double right) {
+            double rate=Rate(world.Temperature,left,right);
+            double alive=Math.Min(dt,Energy/rate);
+            if(alive<=0)return 0;
+            world.Advance(alive,left,right);
+            Energy=Math.Max(0,Energy-rate*alive);
+            if(Energy<1e-9)Energy=0;
+            return alive;
+        }
+    }
+    sealed class SurvivalConfig {
+        public string Firmware {get;set;}
+        public string Output {get;set;}
+        public int Seed {get;set;}
+        public int Mode {get;set;}
+        public int Instructions {get;set;}
+        public int TicksPerSecond {get;set;}
+        public WorldConfig World {get;set;}
+        public bool Obstacles {get;set;}
+        public double InitialEnergy {get;set;}
+    }
+    static class SurvivalProgram {
+        static GpioMeasurement Read(LiveSession s,string pin) {
+            var all=(Dictionary<string,object>)s.State["gpio_stats"];
+            return GpioMeasurement.Read((Dictionary<string,object>)all[pin]);
+        }
+        static void Sensors(LiveSession s,RobotWorld w,Battery b) {
+            s.Send(LiveSession.Request("adc","channel",0,"value",w.TemperatureCode));
+            s.Send(LiveSession.Request("adc","channel",1,"value",w.DistanceCode));
+            // Reserved SRAM mailbox is a virtual sensory port, not a real ADC pin.
+            string hex=BitConverter.ToString(BitConverter.GetBytes((uint)b.Code)).Replace("-","");
+            s.Send(LiveSession.Request("write","address",0x200003fcUL,"hex",hex));
+        }
+        static void Check(bool ok,string message){if(!ok)throw new InvalidDataException(message);}
+        static void Test(){
+            Check(Math.Abs(Battery.Rate(24,0,0)-.04)<1e-12,"idle rate");
+            Check(Math.Abs(Battery.Rate(24,1,1)-.2)<1e-12,"motor rate");
+            Check(Battery.Rate(10,0,0)>Battery.Rate(24,0,0),"cold rate");
+            Check(Battery.Rate(38,0,0)>Battery.Rate(24,0,0),"hot rate");
+            var w=new RobotWorld();var b=new Battery();b.Energy=.001;
+            double dt=b.Advance(w,1,0,0);
+            Check(b.Energy==0&&dt>0&&dt<1&&Math.Abs(w.Seconds-dt)<1e-9,"death boundary");
+        }
+        public static int Main(string[] args){
+            try{
+                Test();
+                if(args.Length==1&&args[0]=="--self-test"){Console.WriteLine("Battery self-test passed");return 0;}
+                if(args.Length!=1)throw new ArgumentException("Usage: VELOX-Survival.exe config.json");
+                var json=new JavaScriptSerializer{MaxJsonLength=16*1024*1024};
+                string cfgPath=Path.GetFullPath(args[0]),dir=Path.GetDirectoryName(cfgPath);
+                var c=json.Deserialize<SurvivalConfig>(File.ReadAllText(cfgPath));
+                Check(c!=null&&c.Instructions>0&&c.Instructions<=30000000&&c.TicksPerSecond==100000&&c.Mode>=0&&c.Mode<=4&&c.InitialEnergy>0&&c.InitialEnergy<=100,"Invalid config");
+                var world=new RobotWorld();world.Configure(c.Obstacles,c.World,c.Seed);
+                var battery=new Battery{Energy=c.InitialEnergy};
+                string root=Path.GetFullPath(Path.Combine(dir,c.Output));Directory.CreateDirectory(root);
+                string image=Path.GetFullPath(Path.Combine(dir,c.Firmware));
+                var initial=new {seed=c.Seed,energy=battery.Energy,width=world.Width,height=world.Height,x=world.X,y=world.Y,heading=world.Heading,temp=world.Temperature,range=world.Distance,temperature_base=world.BaseTemperature,gx=world.GradientX,gy=world.GradientY,wave=world.Wave,rectangles=world.Obstacles.ConvertAll(r=>new double[]{r.X,r.Y,r.Width,r.Height})};
+                using(var live=new LiveSession(image,root,false)){
+                    Sensors(live,world,battery);
+                    var left=Read(live,"PC1");var right=Read(live,"PC4");
+                    ulong ticks=LiveSession.U64(live.State,"ticks"),remaining=(ulong)c.Instructions;
+                    using(var csv=new StreamWriter(Path.Combine(root,"trajectory.csv"))){
+                        csv.WriteLine("seconds,energy_percent,temp_c,x_mm,y_mm,left,right,contact");
+                        while(remaining>0&&!live.Terminal&&battery.Energy>0){
+                            ulong before=LiveSession.U64(live.State,"instructions");
+                            live.Send(LiveSession.Request("run","count",Math.Min(remaining,1000UL)));
+                            ulong executed=LiveSession.U64(live.State,"instructions")-before;
+                            Check(executed>0&&executed<=remaining,"Invalid executed count");
+                            remaining-=executed;
+                            ulong now=LiveSession.U64(live.State,"ticks");
+                            var l=Read(live,"PC1");var r=Read(live,"PC4");double dl,dr;
+                            if(now>ticks&&RobotWorld.Duty(left,l,out dl)&&RobotWorld.Duty(right,r,out dr)){
+                                battery.Advance(world,(double)(now-ticks)/c.TicksPerSecond,dl,dr);
+                                csv.WriteLine(string.Format(CultureInfo.InvariantCulture,"{0:R},{1:R},{2:R},{3:R},{4:R},{5:R},{6:R},{7}",world.Seconds,battery.Energy,world.Temperature,world.X,world.Y,dl,dr,world.Contact?1:0));
+                            }
+                            left=l;right=r;ticks=now;
+                            if(battery.Energy==0)break; // host power cut, no unpowered guest execution
+                            Check(!live.Terminal&&live.Reason=="InstructionLimit","Unexpected guest stop "+live.Reason);
+                            Sensors(live,world,battery);
+                        }
+                    }
+                    Check(!live.Terminal&&world.Seconds>0,"Unexpected guest terminal");
+                    byte[] h=live.Memory(0x20000000UL,64);
+                    Check(BitConverter.ToUInt32(h,0)==0x53555256u&&BitConverter.ToUInt32(h,4)==c.Mode,"Survival ABI");
+                    var summary=new {initial=initial,mode=c.Mode,instructions=LiveSession.U64(live.State,"instructions"),lifetime_seconds=world.Seconds,dead=battery.Energy==0,remaining_energy=battery.Energy,comfort_seconds=world.ComfortSeconds,comfort_fraction=world.ComfortSeconds/world.Seconds,mean_discomfort=world.DiscomfortDegreeSeconds/world.Seconds,contact_fraction=world.ContactSeconds/world.Seconds,travel_mm=world.TravelMm,epochs=BitConverter.ToUInt32(h,8),updates=BitConverter.ToUInt32(h,32),weight_changes=BitConverter.ToUInt32(h,36),clipped=BitConverter.ToUInt32(h,40),explore=BitConverter.ToUInt32(h,48),exploit=BitConverter.ToUInt32(h,52)};
+                    if(c.Mode==2||c.Mode==3){
+                        byte[] weights=live.Memory(0x20000040UL,316);
+                        File.WriteAllBytes(Path.Combine(root,"brain.bin"),weights);
+                    }
+                    string report=json.Serialize(summary);File.WriteAllText(Path.Combine(root,"summary.json"),report);
+                    Console.WriteLine(report);
+                }
+                return 0;
+            }catch(Exception e){Console.Error.WriteLine(e);return 1;}
+        }
+    }
+}

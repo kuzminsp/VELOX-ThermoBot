@@ -26,11 +26,19 @@ jobs:
             /tmp/thermobot-test
           done
       - name: Build all firmware
-        run: bash firmware/thermobot/build.sh out
+        run: |
+          bash firmware/thermobot/build.sh out
+          cc -std=c99 -Wall -Wextra -Werror -O2 firmware/survival/brain_test.c -o /tmp/brain-test && /tmp/brain-test
+          bash firmware/survival/build.sh out
       - uses: actions/upload-artifact@v4
         with:
           name: thermobot-firmware
           path: firmware/thermobot/out/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: survival-firmware
+          path: firmware/survival/out/
           if-no-files-found: error
   windows-experiment:
     needs: firmware
@@ -71,22 +79,32 @@ jobs:
           if($LASTEXITCODE -ne 0){throw 'Experiment compilation failed'}
           & $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ "/out:$gui" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "$src" "$debug" "$world" "$experiment" /main:VeloxEmu.Program
           if($LASTEXITCODE -ne 0){throw 'GUI compilation failed'}
+          $survival = (Resolve-Path 'desktop\Survival.cs').Path
+          $survivalExe = Join-Path (Resolve-Path dist).Path 'VELOX-Survival.exe'
+          & $csc /nologo /codepage:65001 /target:exe /platform:x64 /optimize+ "/out:$survivalExe" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "$src" "$debug" "$world" "$experiment" "$survival" /main:VeloxEmu.SurvivalProgram
+          if($LASTEXITCODE -ne 0){throw 'Survival compilation failed'}
+          & $survivalExe --self-test
+          if($LASTEXITCODE -ne 0){throw 'Battery test failed'}
           Copy-Item .engine/target/x86_64-pc-windows-msvc/release/remu.exe dist/
           Copy-Item VERSION,ENGINE.lock dist/
       - uses: actions/download-artifact@v4
         with:
           name: thermobot-firmware
           path: dist/thermobot
-      - name: Stage survey engine
+      - uses: actions/download-artifact@v4
+        with:
+          name: survival-firmware
+          path: dist/survival
+      - name: Stage survival engine
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force survey-engine/thermobot | Out-Null
-          Copy-Item dist/remu.exe,dist/VELOX-Experiment.exe,dist/ENGINE.lock survey-engine/
-          Copy-Item dist/thermobot/thermobot-paced-plan*.bin survey-engine/thermobot/
+          New-Item -ItemType Directory -Force survival-engine/survival | Out-Null
+          Copy-Item dist/remu.exe,dist/VELOX-Survival.exe,dist/ENGINE.lock survival-engine/
+          Copy-Item dist/survival/*.bin survival-engine/survival/
       - uses: actions/upload-artifact@v4
         with:
-          name: survey-engine
-          path: survey-engine/
+          name: survival-engine
+          path: survival-engine/
           retention-days: 7
       - name: Matched reliability controls
         shell: pwsh
@@ -109,7 +127,7 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 30
-  survey:
+  survival:
     needs: windows-experiment
     strategy:
       fail-fast: false
@@ -123,38 +141,36 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: survey-engine
+          name: survival-engine
           path: dist
-      - name: Run ten matched worlds
+      - name: Run matched survival worlds
         shell: pwsh
-        run: ./firmware/thermobot/survey-gate.ps1 -Shard ${{ matrix.shard }}
+        run: ./firmware/survival/compare.ps1 -Shard ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         with:
-          name: survey-shard-${{ matrix.shard }}
-          path: dist/GATE-SURVEY-${{ matrix.shard }}/
+          name: survival-shard-${{ matrix.shard }}
+          path: dist/SURVIVAL-${{ matrix.shard }}/
           if-no-files-found: error
           retention-days: 30
-  survey-summary:
-    needs: survey
+  survival-summary:
+    needs: survival
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: survey-shard-*
-          path: survey-input
-      - name: Validate and aggregate matched evidence
+          pattern: survival-shard-*
+          path: survival-input
+      - name: Aggregate survival evidence
         run: |
-          python3 scripts/survey.py --self-test
-          python3 scripts/survey_gate.py survey-input survey-report
-          git rev-parse HEAD > survey-report/RESEARCH-COMMIT.txt
-          cp ENGINE.lock survey-report/
+          python3 scripts/survival.py survival-input survival-report
+          git rev-parse HEAD > survival-report/RESEARCH-COMMIT.txt
+          cp ENGINE.lock survival-report/
       - uses: actions/upload-artifact@v4
         with:
-          name: VELOX-ThermoBot-survey-report
-          path: survey-report/
+          name: VELOX-ThermoBot-survival-report
+          path: survival-report/
           if-no-files-found: error
           retention-days: 30

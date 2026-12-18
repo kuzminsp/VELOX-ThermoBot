@@ -18,7 +18,8 @@ Agent receives temperature and forward range (10-bit ADC), acts through two GPIO
 | 0.9.0 | Independent reliability | [run](https://github.com/kuzminsp/VELOX-EMU/actions/runs/50240833203) |
 | 0.9.1-dev | Bounded two-step lookahead | [verified standalone run](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50252782991) |
 | 0.9.2-dev | Fixed 40-world paired survey | [verified](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50265538123) |
-| 0.9.3-dev | Reliability-gated planning | Pending CI |
+| 0.9.3-dev | Reliability-gated planning | [verified](https://github.com/kuzminsp/VELOX-ThermoBot/actions/runs/50268737497) |
+| 0.10.0-dev | TinyBrain and energy-limited survival | Pending CI |
 
 ## Independent repository
 Migrated from VELOX-EMU commit b63517206cf0bbc38304fe2e22d4a499ee6ae0c9. Source engine pinned in ENGINE.lock. Original history remains upstream. Initial integrated 0.9.1 build failed with undefined memcpy/memset; standalone firmware supplies freestanding implementations. Standalone CI passed after fixing the Windows source paths. No external DOI yet.
@@ -28,3 +29,6 @@ See [survey v1 protocol](SURVEY.md). Firmware unchanged; evaluation expanded to 
 
 ## Survey v1 findings
 40 matched worlds: comfort 15.78% control vs 15.62% planning, mean thermal deficit 2.866 vs 2.971 C, contact fraction 25.74% vs 30.35%. Planning contact increase 4.61 percentage points (paired descriptive 95% interval 0.73 to 8.40). No general benefit established. New protocol: [GATE-SURVEY.md](GATE-SURVEY.md).
+
+## Survival experiment
+See [SURVIVAL.md](SURVIVAL.md). The 0.9.3 gate did not establish general advantage. New body and online neural architecture are tested separately; earlier protocols remain reproducible.
