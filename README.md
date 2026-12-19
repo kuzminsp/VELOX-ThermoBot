@@ -1,10 +1,10 @@
 # VELOX ThermoBot
 
-## HIL 0.14.0 · CH32V003
+## HIL 0.15.0 · CH32V003
 
-[Windows ZIP](builds/VELOX_ThermoBot_0.14.0_Genesis.zip) · [Guide in Russian](hil/README_RU.txt) · [Source](hil/src) · [Firmware](hil/firmware)
+[Windows ZIP](builds/VELOX_ThermoBot_0.15.0_Genesis-03.zip) · [Guide in Russian](hil/README_RU.txt) · [Source](hil/src) · [Firmware](hil/firmware)
 
-
+See [hardware logs](experiments) for 0.13.1 and 0.14.0. Version 0.15.0 has only been tested in simulation and over a virtual serial link. Founder B714 reached the time limit in 39/40 worlds, finalist C530 in 29/40.
 
 ### Earlier platform
 

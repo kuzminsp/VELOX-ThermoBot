@@ -6,7 +6,7 @@ class SerialCheck{static void Main(string[] a){
   r.Start(101+j,n,a[0],true,true,100,false,false);
   Array.Resize(ref weights,32*(n+1)+8);
   for(int i=0;i<6;i++)weights[weights.Length-8+i]=(byte)((i+j*2)%5);
-  weights[weights.Length-2]=14;weights[weights.Length-1]=(byte)n;
+  weights[weights.Length-2]=187;weights[weights.Length-1]=(byte)n;
   r.LoadWeights(weights);weights=r.Export();
   while(!r.Done)r.Tick();
   weights=r.Export();

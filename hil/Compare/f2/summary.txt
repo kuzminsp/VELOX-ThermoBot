@@ -1,8 +1,0 @@
-Traits E,L,M,D,V,T: 2,2,2,2,2,2
-Final parent 3 / CRC 30E3 / PC / test worlds 40
-evolved: mean seconds 218.74, body comfort 53.39, limit 17/40, score 325.51
-zero: mean seconds 169.07, body comfort 22.87, limit 9/40, score 214.81
-random: mean seconds 134.93, body comfort 11.29, limit 2/40, score 157.51
-still: mean seconds 219.82, body comfort 34.98, limit 16/40, score 289.79
-founder: mean seconds 194.26, body comfort 38.42, limit 10/40, score 271.10
-reset_genes: mean seconds 218.74, body comfort 53.39, limit 17/40, score 325.51

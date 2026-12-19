@@ -22,7 +22,7 @@ class App:Form {
  void Ports(){port.Items.Clear();port.Items.Add("Без платы");port.Items.AddRange(SerialPort.GetPortNames());port.SelectedIndex=0;}
  string genome;
  public App(){
-  Text="VELOX   /   ThermoBot HIL   0.14.0";AutoScaleMode=AutoScaleMode.None;Font=body;ClientSize=new Size(1030,666);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
+  Text="VELOX   /   ThermoBot HIL   0.15.0";AutoScaleMode=AutoScaleMode.None;Font=body;ClientSize=new Size(1030,666);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
   DoubleBuffered=true;BackColor=Color.FromArgb(13,23,37);ForeColor=Color.White;StartPosition=FormStartPosition.CenterScreen;
   opts=new Panel{Bounds=new Rectangle(18,54,995,42)};Controls.Add(opts);
   mode=Box(0,140,"ПК • TinyBrain","МК • CP2102","Без движения");
@@ -33,7 +33,7 @@ class App:Form {
   inertia=new CheckBox{Text="Инерция",Checked=true,Bounds=new Rectangle(700,3,105,30)};opts.Controls.Add(inertia);
   Btn(opts,"Геном",817,2,133,delegate{
     if(genome!=null){genome=null;status.Text="Нулевые веса. Нажмите «Новый опыт».";return;}
-    using(var d=new OpenFileDialog{Filter="TinyBrain|*.bin;*.v14"})if(d.ShowDialog()==DialogResult.OK){
+    using(var d=new OpenFileDialog{Filter="TinyBrain|*.bin;*.v15"})if(d.ShowDialog()==DialogResult.OK){
      genome=d.FileName;status.Text="Загрузка при старте: "+genome+"\nПовторное нажатие «Геном» отменит выбор.";
     }
   });
@@ -62,11 +62,11 @@ class App:Form {
    r.Start((int)seed.Value,int.Parse(n.Text),mode.SelectedIndex==1?port.Text:null,moving.Checked,inertia.Checked,charge.SelectedIndex==0?100:16,mode.SelectedIndex==2,true);
    if(genome!=null&&!r.still){
     var data=File.ReadAllBytes(genome);r.LoadWeights(data);
-    File.WriteAllBytes(Path.Combine(r.folder,data.Length==32*(r.brain.N+1)?"initial.bin":"initial.v14"),data);
+    File.WriteAllBytes(Path.Combine(r.folder,data.Length==32*(r.brain.N+1)?"initial.bin":"initial.v15"),data);
    }
    play.Enabled=next.Enabled=true;opts.Visible=false;
    status.Text=(mode.SelectedIndex==1?"Связь установлена. Каждый ответ сверяется с ПК.":"Автономная модель ПК. Для перехода на чип нажмите «Настроить».")+"\nСтарт — непрерывный опыт. Шаг — одно решение. Новый опыт начинается заново.";
-   if(genome!=null&&!r.still)status.Text="Геном: "+genome+"\nГены E L M D V T: "+BitConverter.ToString(r.brain.genes,0,6);
+   if(genome!=null&&!r.still)status.Text="Геном: "+genome+"\nГены E L M D V T: "+BitConverter.ToString(r.brain.genes,0,6)+"   Экономия / риск / пробуждение   "+(r.brain.genes[6]%5)+" / "+(r.brain.genes[6]/5%5)+" / "+((r.brain.genes[6]-125)/25);
   }catch(Exception e){Error(e);}Invalidate();
  }
  void Step(){
@@ -78,7 +78,7 @@ class App:Form {
  void Bar(Graphics g,int x,int y,int width,double level,Color c){using(var b=new SolidBrush(card))g.FillRectangle(b,x,y,width,8);using(var b=new SolidBrush(c))g.FillRectangle(b,x,y,(int)(width*level),8);}
  protected override void OnPaint(PaintEventArgs e){
   base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-  Txt(g,"VELOX   /   ThermoBot",18,10,mint,title);Txt(g,"0.14.0     •     HIL",310,19,dim,body);
+  Txt(g,"VELOX   /   ThermoBot",18,10,mint,title);Txt(g,"0.15.0     •     HIL",310,19,dim,body);
   if(opts.Visible)Txt(g,"Сеть     Заряд       № мира",316,39,dim,small);
   else Txt(g,mode.Text+"   /   "+(mode.SelectedIndex==1?port.Text+"   /   ":"")+n.Text+" нейр.    •    Батарея "+charge.Text+"    •    Мир "+seed.Value+"    •    "+(moving.Checked?"Переменный климат":"Постоянный климат")+"    •    "+(inertia.Checked?"С инерцией":"Без инерции"),18,60,dim,body);
   Txt(g,failed?"НАСТРОЙКА":running?"ИДЁТ ОПЫТ":"ПАУЗА",856,16,mint,head);
@@ -92,6 +92,11 @@ class App:Form {
    using(var brush=new SolidBrush(c))g.FillRectangle(brush,ox+8*i,oy+8*j,8,8);
   }
   g.SmoothingMode=SmoothingMode.AntiAlias;foreach(var o in w.Obstacles)g.FillRectangle(Brushes.MidnightBlue,ox+o.X*k,oy+o.Y*k,o.Width*k,o.Height*k);
+  using(var ring=new Pen(Color.Gold,3))foreach(var pad in w.Pads){
+   float cx=ox+pad.X*k,cy=oy+pad.Y*k;
+   g.DrawEllipse(ring,cx-90*k,cy-90*k,180*k,180*k);
+   g.DrawLine(ring,cx-8,cy,cx+8,cy);g.DrawLine(ring,cx,cy-8,cx,cy+8);
+  }
   using(var pen=new Pen(Color.FromArgb(175,255,255,255),2)){
    for(int i=1;i<w.Trail.Count;i++){var u=w.Trail[i-1];var v=w.Trail[i];g.DrawLine(pen,ox+u.X*k,oy+u.Y*k,ox+v.X*k,oy+v.Y*k);}
   }
@@ -110,9 +115,10 @@ class App:Form {
   Txt(g,"Левое колесо",x,348,dim,body);Bar(g,x,375,237,r.L,mint);
   Txt(g,"Правое колесо",759,348,dim,body);Bar(g,759,375,237,r.R,mint);
   Txt(g,r.still?"Контроль без движения":"Активации TinyBrain   /   расчёт ПК",x,407,dim,head);
+  Txt(g,(b.Sleep?"Сон":"Активен")+"   •   Сон "+b.Slept.ToString("F1")+" с   •   Зарядка +"+b.Gain.ToString("F1")+" п.п."+(w.Docked?"   •   На базе":""),x,493,Color.Gold,body);
   if(!r.still){
-   g.DrawLine(Pens.SlateGray,x,475,x+506,475);
-   for(int i=0;i<a.N;i++){int h=a.z[i]*36/127;g.FillRectangle(h>0?Brushes.Turquoise:Brushes.Coral,x+i*504/a.N,475-Math.Max(h,0),504/a.N-4,Math.Abs(h));}
+   g.DrawLine(Pens.SlateGray,x,462,x+506,462);
+   for(int i=0;i<a.N;i++){int h=a.z[i]*27/127;g.FillRectangle(h>0?Brushes.Turquoise:Brushes.Coral,x+i*504/a.N,462-Math.Max(h,0),504/a.N-4,Math.Abs(h));}
    Txt(g,"Действие "+a.action+"     •     CRC весов "+a.hash.ToString("X4")+"     •     "+(mode.SelectedIndex==1?"МК + ПК":"ПК"),x,517,mint,body);
   }
  }

@@ -111,6 +111,13 @@ namespace VeloxEmu
                 if(!Blocked(startX,startY)){found=true;break;}
             }if(!found)throw new ArgumentException("No free starting position");startHeading=rng.Next()*2*Math.PI-Math.PI;}
             if(Blocked(startX,startY))throw new ArgumentException("Starting position intersects obstacle");
+            Pads.Clear();
+            foreach(int y in new[]{210,500,790}){
+             for(int i=0;i<16;i++){
+              int px=500+(i%2==0?1:-1)*((i+1)/2)*50;
+              if(!Blocked(px,y)){Pads.Add(new PointF(px,y));break;}
+             }
+            }
             Reset();
         }
         void AddRect(double x,double y,double width,double height)
@@ -121,6 +128,14 @@ namespace VeloxEmu
         bool Blocked(double x,double y){foreach(var r in Obstacles){double dx=x-Math.Max(r.Left,Math.Min(r.Right,x)),dy=y-Math.Max(r.Top,Math.Min(r.Bottom,y));if(dx*dx+dy*dy<Radius*Radius)return true;}return false;}
         static double RayBox(double x,double y,double dx,double dy,RectangleF r){double lo=0,hi=double.PositiveInfinity; if(!Slab(x,dx,r.Left,r.Right,ref lo,ref hi)||!Slab(y,dy,r.Top,r.Bottom,ref lo,ref hi))return double.PositiveInfinity;return lo;}
         static bool Slab(double p,double v,double a,double b,ref double lo,ref double hi){if(Math.Abs(v)<1e-9)return p>=a&&p<=b;double u=(a-p)/v,w=(b-p)/v;lo=Math.Max(lo,Math.Min(u,w));hi=Math.Min(hi,Math.Max(u,w));return hi>=lo;}
+        public List<PointF> Pads=new List<PointF>();
+        public bool Docked {get{foreach(var p in Pads)if((p.X-X)*(p.X-X)+(p.Y-Y)*(p.Y-Y)<=8100)return true;return false;}}
+        public int Beacon {get{
+          if(Docked)return 4;
+          double best=double.MaxValue,angle=0;
+          foreach(var p in Pads){double x=p.X-X,y=p.Y-Y,r=x*x+y*y;if(r<best){best=r;angle=Math.Atan2(y,x)-Heading;}}
+          return Pads.Count==0?0:Math.Cos(angle)>.975?2:Math.Sin(angle)>0?3:1;
+        }}
         public RobotWorld(){Configure(false);}
         public void Reset(){X=startX;Y=startY;Heading=startHeading;Left=Right=Seconds=TravelMm=ComfortSeconds=DiscomfortDegreeSeconds=ContactSeconds=0;Contact=false;Trail.Clear();Trail.Add(new PointF((float)X,(float)Y));}
         public static double TemperatureAt(double x,double y)
@@ -169,7 +184,7 @@ namespace VeloxEmu {
     // Deliberately synthetic battery chemistry. Energy normalized to percent.
     // No control decisions on host. Model operates on commanded duty.
     sealed class Battery {
-        public double Energy=100, Health=100, Body, BodyComfort, AmbientBase, InitialWave, DynamicAmplitude;
+        public bool Sleep; public double Gain,Slept; public double Energy=100, Health=100, Body, BodyComfort, AmbientBase, InitialWave, DynamicAmplitude;
         public bool Dead {get{return Energy<=0||Health<=0;}}
         public static double HealthRate(double t){
             double d=Math.Abs(t-24);
@@ -193,8 +208,10 @@ namespace VeloxEmu {
             }
             double air=world.Temperature;
             double rate=Rate(air,left,right);
+            if(Sleep)rate=rate*.2+.8*MotorRate*(left+right)/2;
+            if(left+right<.05&&world.Docked)rate-=.65;
             double dh=HealthRate(Body);
-            double alive=Math.Min(dt,Energy/rate);
+            double alive=rate>0?Math.Min(dt,Energy/rate):dt;
             if(dh<0)alive=Math.Min(alive,Health/(-dh));
             if(alive<=0)return 0;
             if(dh>0)BodyComfort+=alive;
@@ -202,7 +219,7 @@ namespace VeloxEmu {
             if(Health<1e-9)Health=0;
             Body+=(air-Body)*(1-Math.Exp(-alive/6));
             world.Advance(alive,left,right);
-            Energy=Math.Max(0,Energy-rate*alive);
+            if(Sleep)Slept+=alive;if(rate<0)Gain+=Math.Min(100-Energy,-rate*alive);Energy=Math.Min(100,Math.Max(0,Energy-rate*alive));
             if(Energy<1e-9)Energy=0;
             return alive;
         }

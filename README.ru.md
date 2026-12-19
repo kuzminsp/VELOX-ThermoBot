@@ -1,10 +1,10 @@
 # VELOX ThermoBot
 
-## HIL 0.14.0 · CH32V003
+## HIL 0.15.0 · CH32V003
 
-[Windows ZIP](builds/VELOX_ThermoBot_0.14.0_Genesis.zip) · [Инструкция](hil/README_RU.txt) · [Исходники](hil/src) · [Прошивки](hil/firmware)
+[Windows ZIP](builds/VELOX_ThermoBot_0.15.0_Genesis-03.zip) · [Инструкция](hil/README_RU.txt) · [Исходники](hil/src) · [Прошивки](hil/firmware)
 
-
+Испытания COM4 для 0.13.1 и 0.14.0 находятся в [experiments](experiments). Для 0.15.0 пока есть только симуляция и проверка через виртуальный порт. Основатель B714 достиг лимита в 39 из 40 миров, финалист C530 в 29. Начните с Founder_COM4.cmd после обновления прошивки.
 
 ### Предыдущая платформа
 
