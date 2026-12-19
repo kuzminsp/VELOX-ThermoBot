@@ -1,0 +1,34 @@
+name: Publish historical HIL tags
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/hil-tags.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  tags:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create six immutable version references
+        shell: bash
+        run: |
+          set -eu
+          ensure_tag() {
+            if git rev-parse -q --verify "refs/tags/$1" >/dev/null; then
+              test "$(git rev-list -1 "$1")" = "$2"
+            else
+              git tag "$1" "$2"
+            fi
+          }
+          ensure_tag v0.12.0 54d63d7f7e2199faf6b11e37b09b78b617b0adae
+          ensure_tag v0.12.1 d3f7158c9a687cd6f1a21eab716e6653c94b9079
+          ensure_tag v0.13.0 1129484760a6f80200ce0505cc92954dcbe73d09
+          ensure_tag v0.13.1 9fe6fb96391f130e59e65f7299ef264e40ef6cce
+          ensure_tag v0.14.0 e2ce69e78b83962d6d90d24654f40911f74f7850
+          ensure_tag v0.15.0 2c8df5a0fd2b4bcd261d7cb8dd6e2be04cd1b7e5
+          git push --atomic origin refs/tags/v0.12.0 refs/tags/v0.12.1 refs/tags/v0.13.0 refs/tags/v0.13.1 refs/tags/v0.14.0 refs/tags/v0.15.0
