@@ -37,6 +37,17 @@ static int frame(void){
  for(int i=0;i<16;i++)last[i]=req[i];
  return 1;
 }
+// PC1 active high. Poll between UART characters, never inside a bit.
+static u32 led_left,led_prev;
+static int led_tick(u32 now,int birth){
+ if(birth)led_left=3600000u; // 150 ms at 24 MHz
+ else if(led_left){
+  u32 delta=(now-led_prev)&65535u;
+  led_left=delta>=led_left?0:led_left-delta;
+ }
+ led_prev=now;
+ return led_left!=0;
+}
 #ifdef HOST
 #include <stdio.h>
 int main(void){seq=65535;while(fread(req,1,16,stdin)==16)if(frame()){fwrite(ans,1,16,stdout);fflush(stdout);}return 0;}
@@ -45,6 +56,12 @@ int main(void){seq=65535;while(fread(req,1,16,stdin)==16)if(frame()){fwrite(ans,
 #define CNT REG(0x40000024)
 #define SR REG(0x40013800)
 #define DR REG(0x40013804)
+static void pulse(int birth){
+ if(birth||led_left){
+  int on=led_tick(CNT,birth);
+  if(birth||!on)REG(0x40011010)=on?2u:(2u<<16);
+ }
+}
 // HSI 24 MHz, TIM2 prescaler 0. PC4 idles high. 625 timer ticks per bit.
 static void send(byte v){
  u32 bits=((u32)v<<1)|512,start=CNT;
@@ -58,21 +75,27 @@ void main(void){
  REG(0x40021004)=0;
  REG(0x40021018)|=(1<<14)|(1<<5)|(1<<4)|1;
  REG(0x4002101c)|=1;
- REG(0x40011010)=16;
- REG(0x40011000)=(REG(0x40011000)&~0xf0000u)|0x20000;
+ led_left=led_prev=0;
+ REG(0x40011010)=16u|(2u<<16);
+ REG(0x40011000)=(REG(0x40011000)&~0xf00f0u)|0x20020;
  REG(0x40011410)=64;
  REG(0x40011400)=(REG(0x40011400)&~0xf000000u)|0x8000000;
  REG(0x40000028)=0;REG(0x4000002c)=65535;REG(0x40000014)=1;REG(0x40000000)=1;
  REG(0x40013808)=625;REG(0x4001380c)=0x2004;
  int k=0;
  for(;;){
+  pulse(0);
   u32 sr=SR;if(!(sr&47))continue;
   byte v=DR;if(sr&15){k=0;continue;}
   if(!k&&v!=165)continue;
   if(k==1&&v!=90){k=v==165;continue;}
   req[k++]=v;
   if(k==16){
-   if(frame()){for(int i=0;i<16;i++)send(ans[i]);k=0;}
+   if(frame()){
+    if(req[2]==0)pulse(1);
+    for(int i=0;i<16;i++){send(ans[i]);pulse(0);}
+    k=0;
+   }
    else{
     int j=1;while(j<16&&req[j]!=165)j++;
     k=16-j;for(int i=0;i<k;i++)req[i]=req[i+j];
