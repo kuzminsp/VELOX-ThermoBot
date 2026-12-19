@@ -4,7 +4,7 @@ typedef unsigned int u32;
 typedef unsigned char byte;
 static struct brain b;
 static u32 rng,seq,t0,d0,e0,h0,a0;
-static byte req[16],ans[16],last[16];
+static byte req[16],ans[16],last[16],cached[16];
 static u32 crc(const byte *p,int n){
  u32 c=65535;
  while(n--){c^=(u32)*p++<<8;for(int j=0;j<8;j++)c=(c<<1)^((c&32768)?4129:0);}
@@ -15,11 +15,24 @@ static void put(int i,u32 v){ans[i]=v;ans[i+1]=v>>8;}
 static int frame(void){
  if(req[0]!=0xa5||req[1]!=0x5a||req[3]!=12||get(14)!=crc(req,14))return 0;
  u32 n=get(4),t=get(6),d=get(8),e=get(10),h=get(12);
+ // Stateless 8-byte blocks; even duplicate writes never train the brain.
+ if(req[2]==2||req[2]==3){
+  if(seq==65535||n>=sizeof b.w/8)return 0;
+  byte *p=(byte*)b.w+8*n;
+  if(req[2]==2){
+   if(seq!=0)return 0;
+   for(int i=6;i<14;i+=2)if((short)get(i)<-512||(short)get(i)>512)return 0;
+   for(int i=0;i<8;i++)p[i]=req[i+6];
+  }
+  ans[0]=90;ans[1]=165;ans[2]=req[2];ans[3]=12;put(4,n);
+  for(int i=0;i<8;i++)ans[6+i]=p[i];
+  put(14,crc(ans,14));return 1;
+ }
  if(req[2]==0&&n==0){
   brain_reset(&b);seq=t0=d0=e0=h0=a0=0;rng=0x12345678;
  }else{
   if(req[2]!=1||!n||t>1023||d>1023)return 0;
-  if(n==seq){for(int i=0;i<16;i++)if(last[i]!=req[i])return 0;return 1;}
+  if(n==seq){for(int i=0;i<16;i++)if(last[i]!=req[i])return 0;for(int i=0;i<16;i++)ans[i]=cached[i];return 1;}
   if(n!=seq+1||seq==65535)return 0;
   int dt=seq?(int)t-(int)t0:0,dd=seq?(int)d-(int)d0:0;
   int x[8]={((int)t-512)/4,brain_clip(dt*4,-127,127),((int)d-512)/4,brain_clip(dd*2,-127,127),
@@ -34,7 +47,7 @@ static int frame(void){
  if(!seq)put(8,0);
  ans[0]=0x5a;ans[1]=0xa5;ans[2]=req[2];ans[3]=12;put(4,seq);ans[6]=a0;ans[7]=BRAIN_N;
  put(10,b.updates);put(12,crc((const byte*)b.w,sizeof b.w));put(14,crc(ans,14));
- for(int i=0;i<16;i++)last[i]=req[i];
+ for(int i=0;i<16;i++){last[i]=req[i];cached[i]=ans[i];}
  return 1;
 }
 // PC1 active high. Poll between UART characters, never inside a bit.

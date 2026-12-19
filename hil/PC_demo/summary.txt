@@ -1,0 +1,5 @@
+Final parent 17 / CRC BB92 / PC / test worlds 40
+evolved: mean seconds 200.20, body comfort 35.36, limit 13/40, score 270.93
+zero: mean seconds 159.33, body comfort 18.59, limit 6/40, score 196.51
+random: mean seconds 127.48, body comfort 7.89, limit 1/40, score 143.25
+still: mean seconds 231.48, body comfort 28.03, limit 15/40, score 287.53

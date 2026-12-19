@@ -60,12 +60,40 @@ class Run : IDisposable {
   if(save){
    folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VeloxHIL","Runs",DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
    Directory.CreateDirectory(folder);
-   File.WriteAllText(Path.Combine(folder,"run.txt"),"0.12.0  seed="+id+" neurons="+n+" port="+(com??"PC")+" moving="+moving+" inertia="+inertia+" charge="+energy+" still="+still);
+   File.WriteAllText(Path.Combine(folder,"run.txt"),"0.13.0  seed="+id+" neurons="+n+" port="+(com??"PC")+" moving="+moving+" inertia="+inertia+" charge="+energy+" still="+still);
    log=new StreamWriter(Path.Combine(folder,"steps.csv"));log.AutoFlush=true;
    log.WriteLine("step,seconds,x_mm,y_mm,air_C,body_C,energy,health,comfort_s,left,right,action,reward,weights_crc16,request_hex,response_hex");
   }
  }
  public byte[] reply;
+ byte[] Block(byte op,int index,byte[] data){
+  byte[] p=Packet(index,0,0,0,0);p[2]=op;
+  if(op==2)Array.Copy(data,index*8,p,6,8);
+  Brain.Put(p,14,Brain.CRC(p,14));
+  for(int attempt=0;attempt<3;attempt++)try{
+   port.DiscardInBuffer();port.Write(p,0,16);byte[] q=new byte[16];
+   for(int k=0;k<16;)k+=port.Read(q,k,16-k);
+   if(q[0]==90&&q[1]==165&&q[2]==op&&q[3]==12&&Brain.Get(q,4)==index&&Brain.Get(q,14)==Brain.CRC(q,14)){
+    for(int i=0;i<8;i++)if(q[6+i]!=data[index*8+i])throw new IOException("Weight mismatch, block "+index);
+    return q;
+   }
+  }catch(TimeoutException){}
+  throw new IOException("Weight transfer failed. Flash 0.13.0 first. Block "+index);
+ }
+ public void LoadWeights(byte[] data){
+  if(brain.step!=0||data.Length!=32*(brain.N+1))throw new IOException("Неверная длина весов для этой сети");
+  for(int k=0;k<data.Length;k+=2)if(Math.Abs((int)(short)Brain.Get(data,k))>512)throw new IOException("Weight out of range");
+  if(port!=null)for(int j=0;j<data.Length/8;j++)Block(2,j,data);
+  for(int k=0;k<data.Length/2;k++)brain.weights[k/(brain.N+1),k%(brain.N+1)]=(short)Brain.Get(data,2*k);
+  brain.hash=Brain.CRC(data,data.Length);
+ }
+ public byte[] Export(){
+  byte[] data=brain.Bytes();
+  if(port!=null)for(int j=0;j<data.Length/8;j++)Array.Copy(Block(3,j,data),6,data,j*8,8);
+  return data;
+ }
+ public Random randomControl;
+
  void Query(byte[] p){
   byte[] expected=brain.Process(p);reply=expected;if(port==null)return;
   for(int retry=0;retry<3;retry++){
@@ -84,7 +112,7 @@ class Run : IDisposable {
  public void Tick(){
   if(Done)return;
   byte[] p=Packet(brain.step+1,w.TemperatureCode,w.DistanceCode,b.Code,(int)Math.Round(b.Health*65535/100));
-  Query(p);int a=still?0:reply[6];
+  Query(p);int a=still?0:randomControl!=null?randomControl.Next(16):reply[6];
   for(int i=0;i<80&&!Done;i++){
    double dt=Math.Min(.00512,300-w.Seconds);
    double alpha=inert?1-Math.Exp(-dt/.18):1;
