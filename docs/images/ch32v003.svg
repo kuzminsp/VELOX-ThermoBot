@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1000" height="330" viewBox="0 0 1000 330">
+<defs>
+<linearGradient id="tin" x2="0" y2="1"><stop stop-color="#677789"/><stop offset=".32" stop-color="#eef6fa"/><stop offset=".8" stop-color="#8796ac"/><stop offset="1" stop-color="#435266"/></linearGradient>
+<linearGradient id="body" x2=".8" y2="1"><stop stop-color="#424953"/><stop offset="1" stop-color="#20232b"/></linearGradient>
+<g id="leg" fill="url(#tin)"><rect x="310" y="-13" width="80" height="26" rx="3"/><rect x="610" y="-13" width="80" height="26" rx="3"/></g>
+</defs>
+<rect width="1000" height="330" rx="16" fill="#0d1725"/>
+<g stroke="#447280" stroke-width="2" fill="none"><path d="M223 66H310M223 132H310M223 264H310M690 66H777M690 132H777M690 264H777"/></g>
+<use xlink:href="#leg" y="66"/><use xlink:href="#leg" y="132"/><use xlink:href="#leg" y="198"/><use xlink:href="#leg" y="264"/>
+<rect x="363" y="20" width="274" height="290" rx="13" fill="#151920"/>
+<rect x="370" y="26" width="260" height="274" rx="9" fill="url(#body)" stroke="#535862"/>
+<path d="M476 26a24 24 0 0 0 48 0" fill="#161c24"/>
+<circle cx="395" cy="54" r="10" fill="#181d24" stroke="#555c68"/>
+<g font-family="DejaVu Sans, sans-serif" font-size="21" fill="#ecf4ff">
+<g text-anchor="end"><text x="206" y="73">PD6 · RX</text><text x="206" y="139">GND</text><text x="206" y="271">3.3 V</text></g>
+<text x="794" y="73">PD1 · SWIO</text><text x="794" y="139">PC4 · TX</text><text x="794" y="271">PC1 · LED</text>
+<g text-anchor="middle" fill="#58dec4" font-weight="bold"><text x="285" y="56">1</text><text x="285" y="122">2</text><text x="285" y="205" fill="#738499">3</text><text x="285" y="254">4</text><text x="715" y="254">5</text><text x="715" y="205" fill="#738499">6</text><text x="715" y="122">7</text><text x="715" y="56">8</text></g>
+<g text-anchor="middle" fill="#c7cbcf"><text x="500" y="133" font-size="31" font-weight="bold">CH32V003</text><text x="500" y="174" font-size="26" letter-spacing="5">J4M6</text><text x="500" y="232" font-size="17">RISC-V  /  SOP-8</text></g></g></svg>
