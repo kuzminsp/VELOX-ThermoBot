@@ -39,7 +39,7 @@ class Evolution {
  static Life Saved(string dir,string key,Func<Life> play){
   string record=Path.Combine(dir,key+".csv"),bin=Path.Combine(dir,key+".bin");
   if(File.Exists(record)){
-   var line=File.ReadAllText(record);var a=line.Split(',');var b=File.ReadAllBytes(bin);
+   var line=File.ReadAllText(record);var a=line.Split(new char[]{','},StringSplitOptions.None);var b=File.ReadAllBytes(bin);
    if(b.Length!=32*(n+1)||Hash(b)!=a[19])throw new IOException("Bad checkpoint "+bin);
    return new Life{row=line,id=int.Parse(a[2]),score=double.Parse(a[17]),genome=b};
   }
@@ -98,7 +98,7 @@ class Evolution {
     for(int a=0;a<4;a++){
      Func<Life> play=()=>Play("test",j+1,0,a==0?winner.id:0,0,3000001+7919*j,j,a,a==0?winner.genome:zero);
      Life v=a==0?Saved(testdir,"test"+j.ToString("D3"),play):play();
-     report.WriteLine(v.row);metrics.Add(v.row.Split(','));
+     report.WriteLine(v.row);metrics.Add(v.row.Split(new char[]{','},StringSplitOptions.None));
     } Console.WriteLine("Test {0}/{1}",j+1,tests);
    }
   }

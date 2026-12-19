@@ -1,4 +1,4 @@
-﻿VELOX ThermoBot HIL 0.13.0 Evolution  |  Windows 10  |  CH32V003J4M6 + CP2102
+﻿VELOX ThermoBot HIL 0.13.1 Evolution (исправление Evolution.exe, прошивка 0.13.0)  |  Windows 10  |  CH32V003J4M6 + CP2102
 
 ЭВОЛЮЦИЯ  |  Быстрый старт
 Распакуйте архив в новую папку. Схема 0.12.1 с PC1 сохраняется. Перед работой с
