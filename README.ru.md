@@ -1,5 +1,13 @@
 # VELOX ThermoBot
 
+## HIL 0.12.0 · CH32V003
+
+[Windows ZIP](builds/VELOX_ThermoBot_HIL_0.12.0_Win.zip) · [Инструкция](hil/README_RU.txt) · [Исходники](hil/src) · [Прошивки](hil/firmware)
+
+
+
+### Предыдущая платформа
+
 [English](README.md) | **Русский**
 
 [![Сборка и испытания](https://github.com/kuzminsp/VELOX-ThermoBot/actions/workflows/research.yml/badge.svg)](https://github.com/kuzminsp/VELOX-ThermoBot/actions/workflows/research.yml)

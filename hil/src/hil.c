@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+#include "brain.h"
+typedef unsigned int u32;
+typedef unsigned char byte;
+static struct brain b;
+static u32 rng,seq,t0,d0,e0,h0,a0;
+static byte req[16],ans[16],last[16];
+static u32 crc(const byte *p,int n){
+ u32 c=65535;
+ while(n--){c^=(u32)*p++<<8;for(int j=0;j<8;j++)c=(c<<1)^((c&32768)?4129:0);}
+ return c&65535;
+}
+static u32 get(int i){return req[i]+(req[i+1]<<8);}
+static void put(int i,u32 v){ans[i]=v;ans[i+1]=v>>8;}
+static int frame(void){
+ if(req[0]!=0xa5||req[1]!=0x5a||req[3]!=12||get(14)!=crc(req,14))return 0;
+ u32 n=get(4),t=get(6),d=get(8),e=get(10),h=get(12);
+ if(req[2]==0&&n==0){
+  brain_reset(&b);seq=t0=d0=e0=h0=a0=0;rng=0x12345678;
+ }else{
+  if(req[2]!=1||!n||t>1023||d>1023)return 0;
+  if(n==seq){for(int i=0;i<16;i++)if(last[i]!=req[i])return 0;return 1;}
+  if(n!=seq+1||seq==65535)return 0;
+  int dt=seq?(int)t-(int)t0:0,dd=seq?(int)d-(int)d0:0;
+  int x[8]={((int)t-512)/4,brain_clip(dt*4,-127,127),((int)d-512)/4,brain_clip(dd*2,-127,127),
+            ((int)e-32768)/256,((int)h-32768)/256,(int)(a0&3)*64-96,(int)(a0>>2)*64-96};
+  rng=brain_rng(rng);brain_encode(&b,x,1);int scores[16];brain_scores(&b,scores);
+  int loss=(int)e0-(int)e,dh=(int)h-(int)h0;
+  int r=seq?brain_clip(2+((t>=471&&t<=511)?12:0)+brain_clip(dh/8,-96,24)-(loss>0?loss/8:0)-(d<154?(154-(int)d)/16:0)-(e?0:128),-256,64):0;
+  if(seq){brain_update(&b,a0,r,e?scores[brain_score_best(scores,rng)]:0);scores[a0]=brain_q(&b,a0,0);}
+  a0=((rng>>16)&3)?brain_score_best(scores,rng):(rng&15);
+  seq=n;t0=t;d0=d;e0=e;h0=h;put(8,r);
+ }
+ if(!seq)put(8,0);
+ ans[0]=0x5a;ans[1]=0xa5;ans[2]=req[2];ans[3]=12;put(4,seq);ans[6]=a0;ans[7]=BRAIN_N;
+ put(10,b.updates);put(12,crc((const byte*)b.w,sizeof b.w));put(14,crc(ans,14));
+ for(int i=0;i<16;i++)last[i]=req[i];
+ return 1;
+}
+#ifdef HOST
+#include <stdio.h>
+int main(void){seq=65535;while(fread(req,1,16,stdin)==16)if(frame()){fwrite(ans,1,16,stdout);fflush(stdout);}return 0;}
+#else
+#define REG(a) (*(volatile u32*)(a))
+#define CNT REG(0x40000024)
+#define SR REG(0x40013800)
+#define DR REG(0x40013804)
+// HSI 24 MHz, TIM2 prescaler 0. PC4 idles high. 625 timer ticks per bit.
+static void send(byte v){
+ u32 bits=((u32)v<<1)|512,start=CNT;
+ for(int i=0;i<10;i++){
+  REG(0x40011010)=(bits&1)?16u:(16u<<16);
+  bits>>=1;start+=625;while(((CNT-start)&65535)>=32768){}
+ }
+}
+void main(void){
+ seq=65535;
+ REG(0x40021004)=0;
+ REG(0x40021018)|=(1<<14)|(1<<5)|(1<<4)|1;
+ REG(0x4002101c)|=1;
+ REG(0x40011010)=16;
+ REG(0x40011000)=(REG(0x40011000)&~0xf0000u)|0x20000;
+ REG(0x40011410)=64;
+ REG(0x40011400)=(REG(0x40011400)&~0xf000000u)|0x8000000;
+ REG(0x40000028)=0;REG(0x4000002c)=65535;REG(0x40000014)=1;REG(0x40000000)=1;
+ REG(0x40013808)=625;REG(0x4001380c)=0x2004;
+ int k=0;
+ for(;;){
+  u32 sr=SR;if(!(sr&47))continue;
+  byte v=DR;if(sr&15){k=0;continue;}
+  if(!k&&v!=165)continue;
+  if(k==1&&v!=90){k=v==165;continue;}
+  req[k++]=v;
+  if(k==16){
+   if(frame()){for(int i=0;i<16;i++)send(ans[i]);k=0;}
+   else{
+    int j=1;while(j<16&&req[j]!=165)j++;
+    k=16-j;for(int i=0;i<k;i++)req[i]=req[i+j];
+   }
+  }
+ }
+}
+#endif
