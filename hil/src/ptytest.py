@@ -18,5 +18,5 @@ for n in ('4','8','16'):
    lost.add(buf[2]);continue
   os.write(m,reply)
  fw.terminate();os.close(m);os.close(s)
- assert pc.wait(timeout=4)==0 and lost=={1,2,3}
+ assert pc.wait(timeout=4)==0 and lost=={1,2,3,4,5}
  print('Frames with retries:',count)

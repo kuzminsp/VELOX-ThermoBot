@@ -1,0 +1,8 @@
+Traits E,L,M,D,V,T: 1,2,1,2,3,1
+Final parent 8 / CRC 43C1 / PC / test worlds 40
+evolved: mean seconds 238.65, body comfort 81.71, limit 20/40, score 402.08
+zero: mean seconds 169.07, body comfort 22.87, limit 9/40, score 214.81
+random: mean seconds 134.93, body comfort 11.29, limit 2/40, score 157.51
+still: mean seconds 219.82, body comfort 34.98, limit 16/40, score 289.79
+founder: mean seconds 194.26, body comfort 38.42, limit 10/40, score 271.10
+reset_genes: mean seconds 239.96, body comfort 64.66, limit 19/40, score 369.27

@@ -13,8 +13,20 @@ static u32 crc(const byte *p,int n){
 static u32 get(int i){return req[i]+(req[i+1]<<8);}
 static void put(int i,u32 v){ans[i]=v;ans[i+1]=v>>8;}
 static int frame(void){
- if(req[0]!=0xa5||req[1]!=0x5a||req[3]!=12||get(14)!=crc(req,14))return 0;
+ if(req[0]!=0xa5||req[1]!=0x5a||req[3]!=14||get(14)!=crc(req,14))return 0;
  u32 n=get(4),t=get(6),d=get(8),e=get(10),h=get(12);
+ if(req[2]==4||req[2]==5){
+  if(n||seq==65535)return 0;
+  if(req[2]==4){
+   if(seq||req[12]!=14||req[13]!=BRAIN_N)return 0;
+   for(int j=0;j<6;j++)if(req[6+j]>4)return 0;
+   for(int j=0;j<8;j++)genes[j]=req[6+j];
+  }
+  for(int j=0;j<6;j++)ans[j]=req[j];
+  ans[0]=90;ans[1]=165;
+  for(int j=0;j<8;j++)ans[j+6]=genes[j];
+  put(14,crc(ans,14));return 1;
+ }
  // Stateless 8-byte blocks; even duplicate writes never train the brain.
  if(req[2]==2||req[2]==3){
   if(seq==65535||n>=sizeof b.w/8)return 0;
@@ -24,11 +36,13 @@ static int frame(void){
    for(int i=6;i<14;i+=2)if((short)get(i)<-512||(short)get(i)>512)return 0;
    for(int i=0;i<8;i++)p[i]=req[i+6];
   }
-  ans[0]=90;ans[1]=165;ans[2]=req[2];ans[3]=12;put(4,n);
+  ans[0]=90;ans[1]=165;ans[2]=req[2];ans[3]=14;put(4,n);
   for(int i=0;i<8;i++)ans[6+i]=p[i];
   put(14,crc(ans,14));return 1;
  }
  if(req[2]==0&&n==0){
+  for(int j=0;j<6;j++)genes[j]=2;
+  genes[6]=14;genes[7]=BRAIN_N;
   brain_reset(&b);seq=t0=d0=e0=h0=a0=0;rng=0x12345678;
  }else{
   if(req[2]!=1||!n||t>1023||d>1023)return 0;
@@ -37,15 +51,16 @@ static int frame(void){
   int dt=seq?(int)t-(int)t0:0,dd=seq?(int)d-(int)d0:0;
   int x[8]={((int)t-512)/4,brain_clip(dt*4,-127,127),((int)d-512)/4,brain_clip(dd*2,-127,127),
             ((int)e-32768)/256,((int)h-32768)/256,(int)(a0&3)*64-96,(int)(a0>>2)*64-96};
+  x[1]=brain_clip(x[1]*(2+genes[5])/4,-127,127);
   rng=brain_rng(rng);brain_encode(&b,x,1);int scores[16];brain_scores(&b,scores);
   int loss=(int)e0-(int)e,dh=(int)h-(int)h0;
   int r=seq?brain_clip(2+((t>=471&&t<=511)?12:0)+brain_clip(dh/8,-96,24)-(loss>0?loss/8:0)-(d<154?(154-(int)d)/16:0)-(e?0:128),-256,64):0;
   if(seq){brain_update(&b,a0,r,e?scores[brain_score_best(scores,rng)]:0);scores[a0]=brain_q(&b,a0,0);}
-  a0=((rng>>16)&3)?brain_score_best(scores,rng):(rng&15);
+  a0=((((rng>>16)&3)*2+((rng>>18)&1))>=genes[0])?brain_score_best(scores,rng):(rng&15);
   seq=n;t0=t;d0=d;e0=e;h0=h;put(8,r);
  }
  if(!seq)put(8,0);
- ans[0]=0x5a;ans[1]=0xa5;ans[2]=req[2];ans[3]=12;put(4,seq);ans[6]=a0;ans[7]=BRAIN_N;
+ ans[0]=0x5a;ans[1]=0xa5;ans[2]=req[2];ans[3]=14;put(4,seq);ans[6]=a0|(genes[4]<<4);ans[7]=BRAIN_N;
  put(10,b.updates);put(12,crc((const byte*)b.w,sizeof b.w));put(14,crc(ans,14));
  for(int i=0;i<16;i++){last[i]=req[i];cached[i]=ans[i];}
  return 1;

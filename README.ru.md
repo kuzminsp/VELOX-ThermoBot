@@ -1,8 +1,8 @@
 # VELOX ThermoBot
 
-## HIL 0.13.1 · CH32V003
+## HIL 0.14.0 · CH32V003
 
-[Windows ZIP](builds/VELOX_ThermoBot_HIL_0.13.1_Win.zip) · [Инструкция](hil/README_RU.txt) · [Исходники](hil/src) · [Прошивки](hil/firmware)
+[Windows ZIP](builds/VELOX_ThermoBot_0.14.0_Genesis.zip) · [Инструкция](hil/README_RU.txt) · [Исходники](hil/src) · [Прошивки](hil/firmware)
 
 
 

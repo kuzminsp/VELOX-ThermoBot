@@ -22,7 +22,7 @@ class App:Form {
  void Ports(){port.Items.Clear();port.Items.Add("Без платы");port.Items.AddRange(SerialPort.GetPortNames());port.SelectedIndex=0;}
  string genome;
  public App(){
-  Text="VELOX   /   ThermoBot HIL   0.13.0";AutoScaleMode=AutoScaleMode.None;Font=body;ClientSize=new Size(1030,666);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
+  Text="VELOX   /   ThermoBot HIL   0.14.0";AutoScaleMode=AutoScaleMode.None;Font=body;ClientSize=new Size(1030,666);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
   DoubleBuffered=true;BackColor=Color.FromArgb(13,23,37);ForeColor=Color.White;StartPosition=FormStartPosition.CenterScreen;
   opts=new Panel{Bounds=new Rectangle(18,54,995,42)};Controls.Add(opts);
   mode=Box(0,140,"ПК • TinyBrain","МК • CP2102","Без движения");
@@ -31,10 +31,10 @@ class App:Form {
   seed=new NumericUpDown{Bounds=new Rectangle(477,6,101,27),Minimum=1,Maximum=9999999,Value=101};opts.Controls.Add(seed);
   moving=new CheckBox{Text="Климат",Checked=true,Bounds=new Rectangle(594,3,100,30)};opts.Controls.Add(moving);
   inertia=new CheckBox{Text="Инерция",Checked=true,Bounds=new Rectangle(700,3,105,30)};opts.Controls.Add(inertia);
-  Btn(opts,"Веса .bin",817,2,133,delegate{
+  Btn(opts,"Геном",817,2,133,delegate{
     if(genome!=null){genome=null;status.Text="Нулевые веса. Нажмите «Новый опыт».";return;}
-    using(var d=new OpenFileDialog{Filter="TinyBrain|*.bin"})if(d.ShowDialog()==DialogResult.OK){
-     genome=d.FileName;status.Text="Загрузка при старте: "+genome+"\nПовторное нажатие «Веса .bin» отменит выбор.";
+    using(var d=new OpenFileDialog{Filter="TinyBrain|*.bin;*.v14"})if(d.ShowDialog()==DialogResult.OK){
+     genome=d.FileName;status.Text="Загрузка при старте: "+genome+"\nПовторное нажатие «Геном» отменит выбор.";
     }
   });
   speed=Box(816,105,"×1","×10","×100","MAX");opts.Controls.Remove(speed);Controls.Add(speed);speed.SetBounds(454,568,95,30);speed.SelectedIndexChanged+=delegate{Sync();};
@@ -62,11 +62,11 @@ class App:Form {
    r.Start((int)seed.Value,int.Parse(n.Text),mode.SelectedIndex==1?port.Text:null,moving.Checked,inertia.Checked,charge.SelectedIndex==0?100:16,mode.SelectedIndex==2,true);
    if(genome!=null&&!r.still){
     var data=File.ReadAllBytes(genome);r.LoadWeights(data);
-    File.WriteAllBytes(Path.Combine(r.folder,"initial.bin"),data);
+    File.WriteAllBytes(Path.Combine(r.folder,data.Length==32*(r.brain.N+1)?"initial.bin":"initial.v14"),data);
    }
    play.Enabled=next.Enabled=true;opts.Visible=false;
    status.Text=(mode.SelectedIndex==1?"Связь установлена. Каждый ответ сверяется с ПК.":"Автономная модель ПК. Для перехода на чип нажмите «Настроить».")+"\nСтарт — непрерывный опыт. Шаг — одно решение. Новый опыт начинается заново.";
-   if(genome!=null&&!r.still)status.Text="Загружены веса: "+genome;
+   if(genome!=null&&!r.still)status.Text="Геном: "+genome+"\nГены E L M D V T: "+BitConverter.ToString(r.brain.genes,0,6);
   }catch(Exception e){Error(e);}Invalidate();
  }
  void Step(){
@@ -78,7 +78,7 @@ class App:Form {
  void Bar(Graphics g,int x,int y,int width,double level,Color c){using(var b=new SolidBrush(card))g.FillRectangle(b,x,y,width,8);using(var b=new SolidBrush(c))g.FillRectangle(b,x,y,(int)(width*level),8);}
  protected override void OnPaint(PaintEventArgs e){
   base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-  Txt(g,"VELOX   /   ThermoBot",18,10,mint,title);Txt(g,"0.13.0     •     HIL",310,19,dim,body);
+  Txt(g,"VELOX   /   ThermoBot",18,10,mint,title);Txt(g,"0.14.0     •     HIL",310,19,dim,body);
   if(opts.Visible)Txt(g,"Сеть     Заряд       № мира",316,39,dim,small);
   else Txt(g,mode.Text+"   /   "+(mode.SelectedIndex==1?port.Text+"   /   ":"")+n.Text+" нейр.    •    Батарея "+charge.Text+"    •    Мир "+seed.Value+"    •    "+(moving.Checked?"Переменный климат":"Постоянный климат")+"    •    "+(inertia.Checked?"С инерцией":"Без инерции"),18,60,dim,body);
   Txt(g,failed?"НАСТРОЙКА":running?"ИДЁТ ОПЫТ":"ПАУЗА",856,16,mint,head);

@@ -5,6 +5,7 @@
 #define BRAIN_N 8
 #endif
 #define BRAIN_A 16
+static unsigned char genes[8];
 #define BRAIN_F (BRAIN_N+1)
 #if BRAIN_N != 4 && BRAIN_N != 8 && BRAIN_N != 16
 #error Unsupported brain size
@@ -39,7 +40,7 @@ static inline void brain_encode(volatile struct brain *b,const int x[8],unsigned
         int sum=0;
         for(unsigned int j=0;j<8;j++)sum+=(signs[i]&(1u<<j))?x[j]:-x[j];
         sum/=4;
-        if(recurrent)sum+=b->h[(i+BRAIN_N-1u)&(BRAIN_N-1u)]/2+b->h[i]/4;
+        if(recurrent)sum+=b->h[(i+BRAIN_N-1u)&(BRAIN_N-1u)]*(int)genes[2]/4+b->h[i]*(int)genes[2]/8;
         next[i]=brain_clip(sum,-127,127);
     }
     for(unsigned int i=0;i<BRAIN_N;i++){b->prev[i]=b->h[i];b->h[i]=(signed char)next[i];}
@@ -86,8 +87,8 @@ static inline unsigned int brain_score_best(const int scores[16],unsigned int rn
     return best;
 }
 static inline void brain_update(volatile struct brain *b,unsigned int action,int reward,int future){
-    int error=brain_clip(reward+future*7/8-brain_q(b,action,1),-256,256);
-    int step=error/8;
+    int error=brain_clip(reward+future*(12+genes[3])/16-brain_q(b,action,1),-256,256);
+    int step=error/(1<<(5-genes[1]));
     if(!step&&error)step=error>0?1:-1;
     for(unsigned int i=0;i<BRAIN_F;i++){
         int delta=i==BRAIN_N?step:brain_product(step,b->prev[i]);
